@@ -17,7 +17,7 @@
             </div>
         @endif
         @if ($rows === null)
-            <button type="button" class="lnms-btn lnms-btn-default" x-on:click="reload()" :disabled="loading" title="{{ __('Refresh') }}" aria-label="{{ __('Refresh') }}">
+            <button type="button" class="lnms-btn lnms-btn-default" x-on:click="load()" :disabled="loading" title="{{ __('Refresh') }}" aria-label="{{ __('Refresh') }}">
                 <i class="fa fa-refresh" :class="loading && 'fa-spin'" aria-hidden="true"></i>
             </button>
         @endif

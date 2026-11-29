@@ -8,10 +8,12 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use LibreNMS\Enum\Severity;
 use LibreNMS\Tests\TestCase;
+use LibreNMS\Tests\Traits\AssertsDataTable;
 use Spatie\Permission\Models\Role;
 
 final class EventlogTableTest extends TestCase
 {
+    use AssertsDataTable;
     use RefreshDatabase;
 
     private User $admin;
@@ -33,12 +35,12 @@ final class EventlogTableTest extends TestCase
 
     public function testPagesRenderDataTable(): void
     {
-        $this->actingAs($this->admin)->get('/eventlog')
-            ->assertOk()->assertSee('dataTable(', false)->assertDontSee('bootgrid(', false);
+        $this->dataTableConfig($this->actingAs($this->admin)->get('/eventlog')->assertOk());
 
-        $this->actingAs($this->admin)->get("/device/{$this->device->device_id}/logs/eventlog?filter[type][eq]=dt-system")
-            ->assertOk()->assertSee('dataTable(', false)->assertDontSee('bootgrid(', false)
-            ->assertSee('\u0022filter\u0022:{\u0022type\u0022:{\u0022eq\u0022:\u0022dt-system\u0022}}', false);
+        $config = $this->dataTableConfig(
+            $this->actingAs($this->admin)->get("/device/{$this->device->device_id}/logs/eventlog?filter[type][eq]=dt-system")->assertOk()
+        );
+        $this->assertSame(['type' => ['eq' => 'dt-system']], $config['filter']);
     }
 
     public function testFilters(): void

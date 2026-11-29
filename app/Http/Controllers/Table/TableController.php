@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -77,11 +78,11 @@ abstract class TableController extends PaginatedAjaxController
      */
     private function mapPaginatorParams(Request $request): bool
     {
-        $request->merge(array_filter([
+        $request->merge(Arr::whereNotNull([
             'current' => $request->input('page'),
             'rowCount' => $request->input('per_page'),
             'searchPhrase' => $request->input('search'),
-        ], fn ($value) => $value !== null));
+        ]));
 
         return $request->has('per_page');
     }
@@ -106,17 +107,32 @@ abstract class TableController extends PaginatedAjaxController
             $page = null;
         }
         $paginator = $query->paginate($limit, ['*'], 'page', $page);
+        if ($paginator->isEmpty() && $paginator->currentPage() > $paginator->lastPage()) {
+            // rows were removed since the table loaded and the page no longer exists, show the last page instead
+            $paginator = $query->paginate($limit, ['*'], 'page', $paginator->lastPage());
+        }
 
         return $paginatorRequest ? $this->formatPaginatorResponse($paginator) : $this->formatResponse($paginator);
     }
 
     /**
-     * Response for x-data-table, Laravel paginator json. Override it alongside formatResponse to reshape the rows.
+     * The rows of the response, both response formats use this. Override it to reshape the page as a whole.
+     *
+     * @param  LengthAwarePaginator|Countable  $paginator
+     * @return Collection<int, mixed>
+     */
+    protected function formatRows($paginator): Collection
+    {
+        return collect($paginator->items())->map($this->formatItem(...))->values();
+    }
+
+    /**
+     * Response for x-data-table, Laravel paginator json.
      */
     protected function formatPaginatorResponse(LengthAwarePaginator $paginator): JsonResponse
     {
         return response()->json([
-            'data' => collect($paginator->items())->map($this->formatItem(...))->values(),
+            'data' => $this->formatRows($paginator),
             'current_page' => $paginator->currentPage(),
             'last_page' => $paginator->lastPage(),
             'per_page' => $paginator->perPage(),
@@ -125,6 +141,8 @@ abstract class TableController extends PaginatedAjaxController
     }
 
     /**
+     * Response for bootgrid
+     *
      * @param  LengthAwarePaginator|Countable  $paginator
      */
     protected function formatResponse($paginator): JsonResponse
@@ -132,7 +150,7 @@ abstract class TableController extends PaginatedAjaxController
         return response()->json([
             'current' => $paginator->currentPage(),
             'rowCount' => $paginator->count(),
-            'rows' => collect($paginator->items())->map($this->formatItem(...)),
+            'rows' => $this->formatRows($paginator),
             'total' => $paginator->total(),
         ]);
     }

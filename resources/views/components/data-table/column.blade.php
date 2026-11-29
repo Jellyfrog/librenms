@@ -3,7 +3,6 @@
     'label' => '',
     'html' => false,
     'sortable' => true,
-    'searchable' => true,
     'hideable' => true,
     'visible' => true,
     'width' => null,
@@ -16,7 +15,6 @@
     Attributes go on the td. Hidden columns are not rendered, so their images are not loaded.
 
     field: column id, the sort key sent to the server and the row value used in local mode
-    sortable/searchable: searchable only applies to local mode, the server decides what it searches
     hideable: listed in the column menu
     visible: initial visibility, the user's choice is remembered per table name
 --}}
@@ -24,7 +22,6 @@
           data-column="{{ $field }}"
           data-label="{{ $label }}"
           data-sortable="{{ $sortable ? 1 : 0 }}"
-          data-searchable="{{ $searchable ? 1 : 0 }}"
           data-hideable="{{ $hideable ? 1 : 0 }}"
           data-visible="{{ $visible ? 1 : 0 }}"
           @if ($width) data-width="{{ $width }}" @endif
@@ -34,7 +31,7 @@
             {{ $slot }}
         @elseif ($html)
             <span x-html="row[@js($field)]"></span>
-        @elseif (! $attributes->hasAny(['x-html', 'x-text']))
+        @else
             <span x-text="row[@js($field)]"></span>
         @endif
     </td>

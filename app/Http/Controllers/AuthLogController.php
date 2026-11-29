@@ -18,7 +18,7 @@ class AuthLogController
             // the table sorts, searches and paginates these in the browser
             'rows' => AuthLog::orderBy('datetime', 'desc')->get()->map(fn (AuthLog $log) => [
                 'id' => $log->id,
-                'datetime' => $log->datetime?->format('Y-m-d H:i:s'),
+                'datetime' => $log->datetime?->toDateTimeString(),
                 'user' => $log->user,
                 'address' => $log->address,
                 'result' => $log->result,

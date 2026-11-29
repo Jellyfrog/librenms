@@ -11,8 +11,6 @@ import {
     rowPaginationFeature,
     rowSortingFeature,
     sortFn_alphanumeric,
-    sortFn_basic,
-    sortFn_text,
     tableFeatures,
 } from "@tanstack/alpine-table";
 
@@ -25,7 +23,7 @@ const features = tableFeatures({
     sortedRowModel: createSortedRowModel(),
     paginatedRowModel: createPaginatedRowModel(),
     filterFns: { includesString: filterFn_includesString },
-    sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic, text: sortFn_text },
+    sortFns: { alphanumeric: sortFn_alphanumeric },
 });
 
 // server mode tables reload on this interval, like bootgrid tables did
@@ -54,7 +52,7 @@ const storage = {
  * Reads the column definitions from the x-data-table.column cells in the row template.
  *
  * @param {HTMLElement} root
- * @returns {Array<{id: string, label: string, sortable: boolean, searchable: boolean, hideable: boolean, visible: boolean, width: string|null, headerClass: string}>}
+ * @returns {Array<{id: string, label: string, sortable: boolean, hideable: boolean, visible: boolean, width: string|null, headerClass: string}>}
  */
 function readColumns(root) {
     const template = root.querySelector("template[data-table-row]");
@@ -66,7 +64,6 @@ function readColumns(root) {
         id: cell.dataset.column,
         label: cell.dataset.label ?? "",
         sortable: cell.dataset.sortable === "1",
-        searchable: cell.dataset.searchable === "1",
         hideable: cell.dataset.hideable === "1",
         visible: cell.dataset.visible !== "0",
         width: cell.dataset.width || null,
@@ -93,7 +90,7 @@ export default function dataTable(config) {
     const saved = (storageKey && storage.get(storageKey)) || {};
     const perPageOptions = config.perPageOptions ?? [];
     // a saved page size only applies while the table still offers it
-    const perPage = perPageOptions.includes(Number(saved.perPage)) ? Number(saved.perPage) : Number(config.perPage ?? 50);
+    const initialPerPage = perPageOptions.includes(Number(saved.perPage)) ? Number(saved.perPage) : Number(config.perPage ?? 50);
 
     const state = Alpine.reactive({
         // bumped when data changes, the rows themselves stay out of Alpine's reactivity:
@@ -101,7 +98,7 @@ export default function dataTable(config) {
         version: 0,
         total: 0,
         sorting: Object.entries(config.sort ?? {}).map(([id, dir]) => ({ id, desc: dir === "desc" })),
-        pagination: { pageIndex: 0, pageSize: toPageSize(perPage) },
+        pagination: { pageIndex: 0, pageSize: toPageSize(initialPerPage) },
         columnVisibility: {},
         filter: config.filter ?? {},
     });
@@ -119,11 +116,8 @@ export default function dataTable(config) {
     let refreshTimer = null;
 
     return {
-        config,
-        state,
         columns: [],
         table: null,
-        perPage,
         search: "",
         loading: false,
         error: null,
@@ -146,7 +140,6 @@ export default function dataTable(config) {
                     accessorFn: (row) => row[column.id],
                     enableSorting: column.sortable,
                     enableHiding: column.hideable,
-                    enableGlobalFilter: column.searchable,
                     sortFn: "alphanumeric",
                     sortUndefined: "last",
                 })),
@@ -166,7 +159,6 @@ export default function dataTable(config) {
                 enableMultiSort: true,
                 enableSortingRemoval: true,
                 globalFilterFn: "includesString",
-                getColumnCanGlobalFilter: (column) => column.columnDef.enableGlobalFilter === true,
                 state: {
                     get sorting() {
                         return state.sorting;
@@ -201,11 +193,6 @@ export default function dataTable(config) {
             });
 
             this.$watch("search", () => this.changed(true));
-            this.$watch("perPage", (value) => {
-                state.pagination = { pageIndex: 0, pageSize: toPageSize(value) };
-                this.save();
-                this.changed(false);
-            });
 
             if (local) {
                 setData(JSON.parse(this.$root.querySelector("script[data-table-rows]")?.textContent || "[]"));
@@ -248,6 +235,17 @@ export default function dataTable(config) {
 
         get page() {
             return state.pagination.pageIndex + 1;
+        },
+
+        /** Rows per page as offered in perPageOptions, -1 for all rows */
+        get perPage() {
+            return state.pagination.pageSize === Number.MAX_SAFE_INTEGER ? -1 : state.pagination.pageSize;
+        },
+
+        set perPage(value) {
+            state.pagination = { pageIndex: 0, pageSize: toPageSize(value) };
+            this.save();
+            this.changed(false);
         },
 
         get firstItem() {
@@ -323,7 +321,7 @@ export default function dataTable(config) {
             this.columns.forEach((column) => {
                 columns[column.id] = this.isVisible(column.id);
             });
-            storage.set(storageKey, { perPage: Number(this.perPage), columns });
+            storage.set(storageKey, { perPage: this.perPage, columns });
         },
 
         requestBody() {
@@ -332,7 +330,7 @@ export default function dataTable(config) {
                 filter: state.filter,
                 search: this.search,
                 page: state.pagination.pageIndex + 1,
-                per_page: Number(this.perPage),
+                per_page: this.perPage,
             };
             // leave sort out when empty so the controller's default sort applies
             if (state.sorting.length) {
@@ -347,21 +345,16 @@ export default function dataTable(config) {
          * @param {boolean} page only the current page
          */
         exportCsv(page) {
-            const { page: current, per_page: perPage, search, ...params } = this.requestBody();
-            if (search) {
-                params.search = search;
+            const params = this.requestBody();
+            if (!params.search) {
+                delete params.search;
             }
-            if (page) {
-                Object.assign(params, { page: current, per_page: perPage });
+            if (!page) {
+                delete params.page;
+                delete params.per_page;
             }
 
             window.open(window.axios.getUri({ url: new URL(config.exportUrl, window.location.href).toString(), params }), "_blank");
-        },
-
-        reload() {
-            if (!local) {
-                this.load();
-            }
         },
 
         load() {
@@ -373,14 +366,9 @@ export default function dataTable(config) {
             return window.axios
                 .post(config.url, this.requestBody(), { signal: controller.signal })
                 .then(({ data: json }) => {
-                    // rows were removed since the last load and the page is past the end, load the last page
-                    if (json.total > 0 && json.current_page > json.last_page) {
-                        state.pagination = { ...state.pagination, pageIndex: json.last_page - 1 };
-                        request = null;
-                        return this.load();
-                    }
                     setData(json.data ?? []);
                     state.total = json.total ?? data.length;
+                    // the server answers with the last page when the requested one is past the end
                     if (json.current_page && json.current_page - 1 !== state.pagination.pageIndex) {
                         state.pagination = { ...state.pagination, pageIndex: json.current_page - 1 };
                     }
@@ -390,7 +378,7 @@ export default function dataTable(config) {
                         // don't leave the previous result on screen as if it matched
                         setData([]);
                         state.total = 0;
-                        this.error = error.response?.data?.message ?? config.lang?.request_failed ?? "Request failed";
+                        this.error = error.response?.data?.message ?? config.requestFailed;
                     }
                 })
                 .finally(() => {

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\WirelessSensor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use LibreNMS\Tests\TestCase;
+use LibreNMS\Tests\Traits\AssertsDataTable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
 
@@ -16,6 +17,7 @@ use Spatie\Permission\Models\Role;
  */
 final class DataTablePagesTest extends TestCase
 {
+    use AssertsDataTable;
     use RefreshDatabase;
 
     public static function pages(): array
@@ -58,14 +60,12 @@ final class DataTablePagesTest extends TestCase
         Sensor::factory()->for($device)->create(['sensor_class' => 'temperature']);
         WirelessSensor::factory()->for($device)->create(['sensor_class' => 'clients']);
 
-        $this->actingAs($admin)->get($page)
-            ->assertOk()
-            ->assertSee('dataTable(', false)
-            ->assertDontSee('bootgrid(', false);
+        $config = $this->dataTableConfig($this->actingAs($admin)->get($page)->assertOk());
+        $this->assertSame($endpoint, parse_url($config['url'], PHP_URL_PATH));
 
         if ($export = self::exports()[$page] ?? null) {
-            $this->actingAs($admin)->get($page)->assertSee('exportUrl', false)->assertSee(str_replace('/', '\\\\\\/', route($export)), false);
-            $this->actingAs($admin)->get(route($export, [...$params, 'current' => 1, 'rowCount' => 10, 'sort' => ['device_hostname' => 'asc']]))->assertOk();
+            $this->assertSame(route($export), $config['exportUrl']);
+            $this->actingAs($admin)->get(route($export, [...$params, 'page' => 1, 'per_page' => 10, 'sort' => ['device_hostname' => 'asc']]))->assertOk();
         }
 
         $this->actingAs($admin)->postJson($endpoint, [...$params, 'page' => 1, 'per_page' => 50])

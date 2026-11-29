@@ -50,16 +50,16 @@
         'perPageOptions' => $perPageOptions,
         'rowKey' => $rowKey,
         'filter' => (object) $filter,
-        'lang' => ['request_failed' => __('Request failed')],
+        'requestFailed' => __('Request failed'),
         'exportUrl' => $export,
     ];
-    $toolbar = $filterName || $search || $columnToggle || $export || isset($heading);
+    $toolbar = $title || $filterName || $search || $columnToggle || $export || isset($heading);
 @endphp
 <div {{ $attributes }}
      x-data="dataTable(@js($config))"
      @if ($filterName) x-on:filter:apply.window="if ($event.detail.name === @js($filterName) && ! $event.detail.initial) applyFilter($event.detail.filters)" @endif>
     @if ($panel)
-        <x-panel class="tw:mb-0" :title="$title">
+        <x-panel class="tw:mb-0">
             @if ($toolbar)
                 <x-slot name="heading">
                     @include('components.data-table.toolbar')

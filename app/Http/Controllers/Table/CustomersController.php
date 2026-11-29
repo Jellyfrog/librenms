@@ -32,9 +32,9 @@ use Countable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Blade;
 use LibreNMS\Util\Html;
 
@@ -69,9 +69,9 @@ class CustomersController extends TableController
 
     /**
      * @param  LengthAwarePaginator&Countable  $paginator
-     * @return JsonResponse
+     * @return Collection<int, mixed>
      */
-    protected function formatResponse($paginator): JsonResponse
+    protected function formatRows($paginator): Collection
     {
         $customers = collect($paginator->items())->pluck('port_descr_descr');
         // fetch all ports
@@ -82,7 +82,7 @@ class CustomersController extends TableController
             ->get()
             ->groupBy('port_descr_descr');
 
-        $rows = $customers->reduce(function ($rows, $customer) use ($ports) {
+        return $customers->reduce(function ($rows, $customer) use ($ports) {
             $graph_row = $this->getGraphRow($customer);
             foreach ($ports->get($customer) as $port) {
                 $port->port_descr_descr = $customer;
@@ -95,13 +95,6 @@ class CustomersController extends TableController
 
             return $rows;
         }, collect());
-
-        return response()->json([
-            'current' => $paginator->currentPage(),
-            'rowCount' => $paginator->count(),
-            'rows' => $rows,
-            'total' => $paginator->total(),
-        ]);
     }
 
     /**
