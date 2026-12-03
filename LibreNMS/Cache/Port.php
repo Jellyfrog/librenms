@@ -17,8 +17,11 @@ class Port
     /** @var array<int, array<int, int>> */
     private array $ifIndexMaps = [];
 
-    /** @var array<int, array<int, string>> */
-    private array $ifNameMaps = [];
+    /** @var array<int, array<string, int>> device_id => [ifName => port_id] */
+    private array $ifNameToIdMaps = [];
+
+    /** @var array<int, array<int, string>> device_id => [ifIndex => ifName] */
+    private array $ifIndexToNameMaps = [];
 
     /** @var array<int, array<string, array<string, string>>> */
     private array $ipMaps = [];
@@ -92,12 +95,12 @@ class Port
     {
         $device_id = $this->deviceToId($device);
 
-        if (! array_key_exists($device_id, $this->ifNameMaps)) {
-            $this->ifNameMaps[$device_id] = \App\Models\Port::where('device_id', $device_id)->pluck('port_id', 'ifName')->all();
+        if (! array_key_exists($device_id, $this->ifNameToIdMaps)) {
+            $this->ifNameToIdMaps[$device_id] = \App\Models\Port::where('device_id', $device_id)->pluck('port_id', 'ifName')->all();
         }
 
-        if (isset($this->ifNameMaps[$device_id][$ifName])) {
-            return (int) $this->ifNameMaps[$device_id][$ifName];
+        if (isset($this->ifNameToIdMaps[$device_id][$ifName])) {
+            return (int) $this->ifNameToIdMaps[$device_id][$ifName];
         }
 
         return null;
@@ -150,11 +153,11 @@ class Port
     {
         $device_id = $this->deviceToId($device);
 
-        if (! array_key_exists($device_id, $this->ifNameMaps)) {
-            $this->ifNameMaps[$device_id] = \App\Models\Port::where('device_id', $device_id)->pluck('ifName', 'ifIndex')->all();
+        if (! array_key_exists($device_id, $this->ifIndexToNameMaps)) {
+            $this->ifIndexToNameMaps[$device_id] = \App\Models\Port::where('device_id', $device_id)->pluck('ifName', 'ifIndex')->all();
         }
 
-        return $this->ifNameMaps[$device_id][$ifIndex] ?? null;
+        return $this->ifIndexToNameMaps[$device_id][$ifIndex] ?? null;
     }
 
     private function cachePort(int $port_id): void
