@@ -104,10 +104,16 @@ class AlertLogController extends TableController
         // single grouped derived table instead of running correlated subqueries per row.
         $groups = DB::table('alert_log')
             ->selectRaw('device_id, rule_id, state, time_logged, min(id) as min_id, sum(case when fault_id is not null then 1 else 0 end) as fault_count')
-            ->groupBy('device_id', 'rule_id', 'state', 'time_logged');
+            ->groupBy('device_id', 'rule_id', 'state', 'time_logged')
+            // The groups are joined on these columns, so applying the same filters here doesn't change
+            // the result, but avoids grouping the entire alert_log table on every request.
+            ->when($request->input('device_id'), fn ($q, $device_id) => $q->where('device_id', (int) $device_id))
+            ->when($request->input('state') !== null, fn ($q) => $q->where('state', $request->input('state')))
+            ->when(Time::parseInput($request->input('from')), fn ($q, $from_ts) => $q->whereRaw('time_logged >= FROM_UNIXTIME(?)', [$from_ts]))
+            ->when(Time::parseInput($request->input('to')), fn ($q, $to_ts) => $q->whereRaw('time_logged <= FROM_UNIXTIME(?)', [$to_ts]));
 
         $query = AlertLog::query()
-            ->select('alert_log.*')
+            ->select(['alert_log.*', 'alert_log_groups.fault_count as group_fault_count'])
             ->with(['device', 'rule'])
             ->hasAccess($request->user())
             ->when($request->array('filter'), fn (Builder $q, array $filters) => $q->applyFilters($filters))
@@ -157,7 +163,8 @@ class AlertLogController extends TableController
                 ->where('time_logged', $model->time_logged)
                 ->whereNotNull('fault_id');
 
-            $sibling_count = $sibling_query()->count();
+            // already computed by the grouped join in baseQuery()
+            $sibling_count = isset($model->group_fault_count) ? (int) $model->group_fault_count : $sibling_query()->count();
 
             if ($sibling_count > 1 && AlertUtil::shouldGroupFaultDetails($model->rule, $sibling_count)) {
                 $entity_count = $sibling_count;
