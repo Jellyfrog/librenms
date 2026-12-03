@@ -125,7 +125,7 @@ class Oid implements \Stringable
 
         $key = 'Oid:toNumeric:' . $this->oid . '/' . $mib;
 
-        // only cache for this runtime
+        // in-memory cache for this run, SnmpQuery::translate() also caches persistently keyed by the device's mib dirs
         $numeric_oid = Cache::driver('array')->remember($key, null, function () use ($mib) {
             $snmpQuery = \SnmpQuery::numeric();
 

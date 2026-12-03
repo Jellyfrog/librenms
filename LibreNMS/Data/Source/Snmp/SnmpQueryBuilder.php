@@ -301,7 +301,28 @@ class SnmpQueryBuilder implements SnmpQueryInterface
 
         $this->prepareMibDirs();
 
-        return $this->translateBackend->translate($oid, $this->options);
+        // Translations depend on the mib search path, vendors ship different mibs with the same name,
+        // so the resolved mib dirs must be part of the key. Their mtimes invalidate entries when mibs are updated.
+        $mibDirs = array_map(fn ($dir) => $dir . '@' . @filemtime($dir), $this->options->mibDirs);
+        $key = 'SnmpQuery:translate:' . hash('xxh128', implode("\0", [
+            $oid,
+            $this->options->oidFormat->name,
+            implode(':', $this->options->mibs),
+            implode(':', $mibDirs),
+        ]));
+
+        $translated = Cache::get($key);
+
+        if ($translated === null) {
+            $translated = $this->translateBackend->translate($oid, $this->options);
+
+            // don't cache failures
+            if ($translated !== '') {
+                Cache::put($key, $translated, 86400);
+            }
+        }
+
+        return $translated;
     }
 
     /**
