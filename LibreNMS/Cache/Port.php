@@ -23,7 +23,7 @@ class Port
     /** @var array<int, array<int, string|null>> ifName by port_id, per device */
     private array $portNames = [];
 
-    /** @var array<int, array<string, array<string, string>>> */
+    /** @var array<int|string, array<string, array<string, int|null>>> keyed by device_id, or 'all' for unscoped searches */
     private array $ipMaps = [];
 
     /**
@@ -109,31 +109,30 @@ class Port
             }
         }
 
-        $device_id = $this->deviceToId($device);
+        $device_id = $device === null ? null : $this->deviceToId($device);
+        $cache_key = $device_id ?? 'all'; // unscoped searches must not share cache entries with device scoped ones
         $ip_string = $ip->uncompressed();
         $context_name = (string) $context_name;
 
-        if (! array_key_exists($device_id, $this->ipMaps) || ! array_key_exists($ip_string, $this->ipMaps[$device_id])) {
+        if (! array_key_exists($ip_string, $this->ipMaps[$cache_key][$context_name] ?? [])) {
             if ($ip->getFamily() == 'ipv4') {
-                $query = $device ? DeviceCache::get($device_id)->ipv4() : Ipv4Address::query();
-                $this->ipMaps[$device_id][$context_name][$ip_string] = $query
+                $query = $device_id ? DeviceCache::get($device_id)->ipv4() : Ipv4Address::query();
+                $this->ipMaps[$cache_key][$context_name][$ip_string] = $query
                     ->where('ipv4_address', $ip_string)
                     ->where('context_name', $context_name)
                     ->value('ipv4_addresses.port_id');
             } else {
-                $query = $device ? DeviceCache::get($device_id)->ipv6() : Ipv6Address::query();
-                $this->ipMaps[$device_id][$context_name][$ip_string] = $query
+                $query = $device_id ? DeviceCache::get($device_id)->ipv6() : Ipv6Address::query();
+                $this->ipMaps[$cache_key][$context_name][$ip_string] = $query
                     ->where('ipv6_address', $ip_string)
                     ->where('context_name', $context_name)
                     ->value('ipv6_addresses.port_id');
             }
         }
 
-        if (isset($this->ipMaps[$device_id][$context_name][$ip_string])) {
-            return (int) $this->ipMaps[$device_id][$context_name][$ip_string];
-        }
+        $port_id = $this->ipMaps[$cache_key][$context_name][$ip_string];
 
-        return null;
+        return $port_id === null ? null : (int) $port_id;
     }
 
     public function getNameFromIfIndex(int $ifIndex, \App\Models\Device|int|null $device = null): ?string
