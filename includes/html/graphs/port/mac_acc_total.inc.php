@@ -6,8 +6,9 @@ use LibreNMS\Util\Rewrite;
 $port_id = $vars['id'];
 $stat = $vars['stat'] ?: 'bits';
 $sort = in_array($vars['sort'], ['in', 'out', 'both']) ? $vars['sort'] : 'in';
-$sort = $sort == 'out' ? 'bps_out' : ($sort == 'in' ? 'bps_in' : 'bps');
-$topn = empty($vars['topn']) ? 10 : $vars['topn'];
+// whitelisted column, columns can't be bound as query parameters
+$sort = $sort == 'out' ? 'M.bps_out' : ($sort == 'in' ? 'M.bps_in' : 'bps');
+$topn = empty($vars['topn']) ? 10 : (int) $vars['topn'];
 
 $prefix = '';
 $rrd_options = [];
@@ -30,9 +31,9 @@ if ($stat == 'pkts') {
 }//end if
 
 $accs = dbFetchRows(
-    'SELECT *, (M.bps_in + M.bps_out) AS bps FROM `mac_accounting` AS M, `ports` AS I, `devices` AS D WHERE M.port_id = ?
-        AND I.port_id = M.port_id AND D.device_id = I.device_id ORDER BY ? DESC LIMIT 0,?',
-    [$port_id, $sort, $topn]
+    "SELECT *, (M.bps_in + M.bps_out) AS bps FROM `mac_accounting` AS M, `ports` AS I, `devices` AS D WHERE M.port_id = ?
+        AND I.port_id = M.port_id AND D.device_id = I.device_id ORDER BY $sort DESC LIMIT 0,?",
+    [$port_id, $topn]
 );
 
 $pluses = '';
