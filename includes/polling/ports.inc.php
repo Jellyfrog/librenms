@@ -435,7 +435,7 @@ foreach ($port_stats as $ifIndex => $port) {
         $port_stats[$ifIndex]['port_id'] = $port_id;
 
         /* Build a list of all ports, identified by their port_id, found within this poller run. */
-        $ports_found[] = $port_id;
+        $ports_found[$port_id] = true;
     } elseif ($port_id && empty($ports[$port_id]['skipped'])) {
         // Port vanished (mark as deleted) (except when skipped by selective port polling)
         if ($ports[$port_id]['deleted'] != '1') {
@@ -473,7 +473,7 @@ foreach ($ports as $port) {
      * If this port did not show up in $port_stats before it has been deleted
      * since the last poller run. Mark it deleted in the database and go on.
      */
-    if (! in_array($port_id, $ports_found)) {
+    if (! isset($ports_found[$port_id])) {
         if ($port['deleted'] != '1') {
             dbUpdate(['deleted' => '1'], 'ports', '`device_id` = ? AND `port_id` = ?', [$device['device_id'], $port_id]);
             Log::info("{$port_info_string}deleted.");
