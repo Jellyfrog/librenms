@@ -73,6 +73,7 @@ class Os implements Module
         ]);
 
         $os->discoverOS($device);
+        $os->discoverEntityMibOS($device);
 
         // reset type if user overrode it
         if ($device->getAttrib('override_device_type') && $device->isDirty('type')) {

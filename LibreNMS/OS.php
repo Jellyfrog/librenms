@@ -41,6 +41,7 @@ use LibreNMS\Device\WirelessSensor;
 use LibreNMS\Discovery\DiscoversSensors;
 use LibreNMS\Discovery\YamlDiscoveryDefinition;
 use LibreNMS\Enum\PollingMethodType;
+use LibreNMS\Enum\ProcessType;
 use LibreNMS\Enum\SensorType;
 use LibreNMS\Enum\SnmpOidOutput;
 use LibreNMS\Enum\SnmpQuickPrint;
@@ -95,6 +96,7 @@ use LibreNMS\OS\Traits\YamlProcessorDiscovery;
 use LibreNMS\OS\Traits\YamlSensorDiscovery;
 use LibreNMS\OS\Traits\YamlStorageDiscovery;
 use LibreNMS\Polling\PerDeviceMethodResults;
+use LibreNMS\Util\ModuleList;
 use LibreNMS\Util\StringHelpers;
 use ReflectionClass;
 use Throwable;
@@ -435,6 +437,50 @@ class OS implements
         }
 
         return $data;
+    }
+
+    /**
+     * Fill version, serial and hardware from the ENTITY-MIB chassis entry
+     * when OS specific discovery did not set them.
+     */
+    public function discoverEntityMibOS(Device $device): void
+    {
+        $missing = array_filter([
+            'version' => 'entPhysicalSoftwareRev',
+            'serial' => 'entPhysicalSerialNum',
+            'hardware' => 'entPhysicalModelName',
+        ], fn ($field) => empty($device->$field), ARRAY_FILTER_USE_KEY);
+
+        if (empty($missing) || ! (new ModuleList)->moduleStatus(ProcessType::Discovery, 'entity-physical', $device)->isEnabled()) {
+            return;
+        }
+
+        // find the chassis, it is not always at index 1
+        $entities = \SnmpQuery::enumStrings()->abortOnFailure()->walk([
+            'ENTITY-MIB::entPhysicalClass',
+            'ENTITY-MIB::entPhysicalContainedIn',
+        ])->table(1);
+
+        $chassis = array_filter($entities, fn ($entity) => ($entity['ENTITY-MIB::entPhysicalClass'] ?? null) === 'chassis');
+
+        // prefer a top level chassis, then the lowest index stack member
+        // other chassis entries are often line cards in a slot, not the device
+        $topLevel = array_filter($chassis, fn ($entity) => ($entity['ENTITY-MIB::entPhysicalContainedIn'] ?? null) == 0);
+        $stackMembers = array_filter($chassis, fn ($entity) => ($entities[$entity['ENTITY-MIB::entPhysicalContainedIn'] ?? 0]['ENTITY-MIB::entPhysicalClass'] ?? null) === 'stack');
+        $candidates = $topLevel ?: $stackMembers;
+        if (empty($candidates)) {
+            return;
+        }
+
+        $index = min(array_keys($candidates));
+
+        $response = \SnmpQuery::get(array_map(fn ($column) => "ENTITY-MIB::$column.$index", array_values($missing)));
+
+        foreach ($missing as $field => $column) {
+            // value() also matches the table index format of the output (ENTITY-MIB::entPhysicalSerialNum[1])
+            $value = trim($response->value("ENTITY-MIB::$column.$index"));
+            $device->$field = $value === '' ? null : $value;
+        }
     }
 
     /**
