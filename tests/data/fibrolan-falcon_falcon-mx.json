@@ -8,12 +8,12 @@
                     "sysDescr": "Falcon-MX, firmware 7.4.4.24",
                     "sysContact": "<private>",
                     "version": "7.4.4.24 2018-08-01T19:15:34+03:00",
-                    "hardware": null,
+                    "hardware": "Jaguar2-cu8sfp16",
                     "features": null,
                     "location": "<private>",
                     "os": "fibrolan-falcon",
                     "type": "network",
-                    "serial": null,
+                    "serial": "System MAC: 00-05-80-05-91-60",
                     "icon": "fibrolan.svg"
                 }
             ]

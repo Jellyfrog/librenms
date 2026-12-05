@@ -7,13 +7,13 @@
                     "sysObjectID": ".1.3.6.1.4.1.2011.2.185",
                     "sysDescr": "Huawei Integrated Access Software",
                     "sysContact": "<private>",
-                    "version": null,
-                    "hardware": null,
+                    "version": "................\n00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+                    "hardware": ".",
                     "features": null,
                     "location": "<private>",
                     "os": "smartax-mdu",
                     "type": "network",
-                    "serial": null,
+                    "serial": "................\n00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
                     "icon": "huawei.svg"
                 }
             ]

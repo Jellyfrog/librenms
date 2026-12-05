@@ -13,7 +13,7 @@
                     "location": "<private>",
                     "os": "dell-os10",
                     "type": "network",
-                    "serial": null,
+                    "serial": "CN02NK09282988AT0259",
                     "icon": "dell.svg"
                 }
             ]
