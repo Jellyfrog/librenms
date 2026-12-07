@@ -150,6 +150,32 @@ collection, use `LibreNMS/OS/<os>.php`.
   enabled software features.
 - `serial` the main serial number of the device.
 
+##### ENTITY-MIB fallback
+
+After the OS discovery, LibreNMS fills `version`, `serial` and `hardware`
+from the ENTITY-MIB chassis entry, but only if they are still empty
+and not defined in the OS discovery YAML.
+
+- It uses `entPhysicalSoftwareRev`, `entPhysicalSerialNum` and
+  `entPhysicalModelName` from the first top level entry where
+  `entPhysicalClass` is `chassis`. If no chassis is top level, it uses
+  the first chassis in a `stack`.
+- It skips empty values. Other values, such as `N/A`, are stored as is.
+- It does not run when the `entity-physical` discovery module is
+  disabled.
+
+You do not need to add these OIDs to your OS. Add them only if the
+chassis entry is not the right one, or if the values need changes (for
+example with `version_regex`, as in the example below). Values from the
+OS discovery always take precedence. A field that the OS discovery
+YAML defines (for example `serial:`) is never filled by the fallback,
+even if the YAML finds no value. If the chassis entry has a wrong value
+for a field, define the field as an empty list (for example
+`serial: []`) to keep it empty. To change the fallback or to turn it off,
+override `discoverEntityMibOS()` in `LibreNMS/OS/<os>.php`, or in
+`LibreNMS/OS/Shared/<group>.php` for an OS that uses a group class. An
+empty method turns it off.
+
 ##### Yaml based OS discovery
 
 - `sysDescr_regex` it applies one or more regular expressions to the

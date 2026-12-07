@@ -1,6 +1,7 @@
 modules:
     os:
         version: .1.0.8802.1.1.2.1.3.4.0
+        serial: [] # the ENTITY-MIB chassis serial is the system MAC address
 
     processors:
         data:
