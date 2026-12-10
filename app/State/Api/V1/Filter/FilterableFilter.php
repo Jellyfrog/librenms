@@ -1,0 +1,75 @@
+<?php
+
+namespace App\State\Api\V1\Filter;
+
+use ApiPlatform\Metadata\Laravel\SkipAutoconfigure;
+use ApiPlatform\Laravel\Eloquent\Filter\FilterInterface;
+use ApiPlatform\Metadata\Parameter;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * A filter[name] parameter using the model's Filterable operators:
+ * filter[name][operator]=value, filter[name]=value is short for the eq operator.
+ */
+#[SkipAutoconfigure]
+class FilterableFilter implements FilterInterface
+{
+    /**
+     * @param  string  $column  the Filterable field
+     */
+    public function __construct(protected readonly string $column)
+    {
+    }
+
+    public function apply(Builder $builder, mixed $values, Parameter $parameter, array $context = []): Builder
+    {
+        $operators = is_array($values) ? $values : ['eq' => $values];
+
+        $filters = [];
+        foreach ($operators as $operator => $value) {
+            $filters[$operator] = $this->value($value, (string) $operator, (string) $parameter->getKey());
+        }
+
+        return $builder->applyFilters([$this->column => $filters]); // @phpstan-ignore method.notFound (Filterable)
+    }
+
+    /**
+     * The Filterable value for filter[name][operator]=value.
+     *
+     * @throws ValidationException when the value or the operator is not supported
+     */
+    protected function value(mixed $value, string $operator, string $parameter): mixed
+    {
+        return $value;
+    }
+
+    /**
+     * Convert each value of a set operator, or the single value.
+     * Converted values are no longer strings, so set operator lists are split first.
+     *
+     * @param  Closure(mixed): mixed  $convert  returns null for an invalid value
+     */
+    protected function convert(mixed $value, string $operator, string $parameter, Closure $convert): mixed
+    {
+        if (in_array($operator, ['in', 'not_in'], true) && is_string($value)) {
+            $value = explode(',', $value);
+        }
+
+        $converted = is_array($value) ? array_map($convert, array_values($value)) : $convert($value);
+
+        if ($converted === null || (is_array($converted) && in_array(null, $converted, true))) {
+            $this->invalid($operator, $parameter);
+        }
+
+        return $converted;
+    }
+
+    protected function invalid(string $operator, string $parameter): never
+    {
+        $name = preg_replace('/^filter\[(.*)]$/', '$1', $parameter);
+
+        throw ValidationException::withMessages(["filter.$name" => "Invalid $operator filter: $name"])->status(400);
+    }
+}

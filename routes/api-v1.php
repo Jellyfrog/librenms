@@ -1,7 +1,12 @@
 <?php
 
+use ApiPlatform\Laravel\ApiPlatformMiddleware;
+use ApiPlatform\Laravel\Controller\ApiPlatformController;
+use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
+use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface;
 use App\Http\Controllers\Api\V1;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 
 /*
 |--------------------------------------------------------------------------
@@ -12,6 +17,9 @@ use Illuminate\Support\Facades\Route;
 | middleware group (see bootstrap/app.php). Document the routes in
 | resources/openapi/v1.yaml.
 |
+| Resources are API Platform resources in app/ApiResource/V1, each of their
+| operations is a route here. Operation names are the full route names.
+|
 */
 
 Route::get('health', V1\HealthController::class)->middleware('throttle:60,1')->name('health');
@@ -19,29 +27,19 @@ Route::get('health', V1\HealthController::class)->middleware('throttle:60,1')->n
 Route::middleware(['auth:sanctum', 'can:api.access'])->group(function (): void {
     Route::get('system', V1\SystemController::class)->name('system');
 
-    Route::apiResource('devices', V1\DeviceController::class)->only(['index', 'show']);
-    Route::get('devices/{device}/ports', [V1\PortController::class, 'index'])->name('devices.ports');
+    $metadata = app(ResourceMetadataCollectionFactoryInterface::class);
+    foreach (app(ResourceNameCollectionFactoryInterface::class)->create() as $resourceClass) {
+        if (! str_starts_with($resourceClass, 'App\\ApiResource\\V1\\')) {
+            continue; // API Platform's own error resources
+        }
 
-    Route::apiResource('ports', V1\PortController::class)->only(['index', 'show']);
-    Route::get('ports/{port}/device', [V1\DeviceController::class, 'showForPort'])->name('ports.device');
-
-    Route::apiResource('fdb-entries', V1\FdbEntryController::class)
-        ->only(['index', 'show'])
-        ->parameters(['fdb-entries' => 'fdbEntry']);
-    Route::get('fdb-entries/{fdbEntry}/device', [V1\DeviceController::class, 'showForFdbEntry'])->name('fdb-entries.device');
-    Route::get('fdb-entries/{fdbEntry}/port', [V1\PortController::class, 'showForFdbEntry'])->name('fdb-entries.port');
-
-    Route::apiResource('arp-entries', V1\ArpEntryController::class)
-        ->only(['index', 'show'])
-        ->parameters(['arp-entries' => 'arpEntry']);
-    Route::get('arp-entries/{arpEntry}/device', [V1\DeviceController::class, 'showForArpEntry'])->name('arp-entries.device');
-    Route::get('arp-entries/{arpEntry}/port', [V1\PortController::class, 'showForArpEntry'])->name('arp-entries.port');
-
-    Route::prefix('routing')->name('routing.')->group(function (): void {
-        Route::apiResource('isis-adjacencies', V1\IsisAdjacencyController::class)
-            ->only(['index', 'show'])
-            ->parameters(['isis-adjacencies' => 'isisAdjacency']);
-        Route::get('isis-adjacencies/{isisAdjacency}/device', [V1\DeviceController::class, 'showForIsisAdjacency'])->name('isis-adjacencies.device');
-        Route::get('isis-adjacencies/{isisAdjacency}/port', [V1\PortController::class, 'showForIsisAdjacency'])->name('isis-adjacencies.port');
-    });
+        foreach ($metadata->create($resourceClass) as $resource) {
+            foreach ($resource->getOperations() ?? [] as $operation) {
+                Route::addRoute($operation->getMethod(), ltrim((string) $operation->getUriTemplate(), '/'), ApiPlatformController::class)
+                    ->name(Str::after((string) $operation->getName(), 'api.v1.'))
+                    ->setDefaults(['_api_operation_name' => $operation->getName(), '_api_resource_class' => $operation->getClass()])
+                    ->middleware(ApiPlatformMiddleware::class . ':' . $operation->getName());
+            }
+        }
+    }
 });

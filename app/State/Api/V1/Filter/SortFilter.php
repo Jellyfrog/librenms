@@ -1,0 +1,36 @@
+<?php
+
+namespace App\State\Api\V1\Filter;
+
+use ApiPlatform\Metadata\Laravel\SkipAutoconfigure;
+use ApiPlatform\Laravel\Eloquent\Filter\FilterInterface;
+use ApiPlatform\Metadata\Parameter;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The JSON:API sort parameter: a comma separated list of sort names, - for descending.
+ */
+#[SkipAutoconfigure]
+class SortFilter implements FilterInterface
+{
+    /**
+     * @param  array<string, string>  $sorts  sort name => column
+     */
+    public function __construct(private readonly array $sorts)
+    {
+    }
+
+    public function apply(Builder $builder, mixed $values, Parameter $parameter, array $context = []): Builder
+    {
+        foreach (array_filter(explode(',', is_string($values) ? $values : '')) as $sort) {
+            $descending = str_starts_with($sort, '-');
+            $name = $descending ? substr($sort, 1) : $sort;
+            $column = $this->sorts[$name] ?? throw ValidationException::withMessages(['sort' => "Unsupported sort: $name"])->status(400);
+
+            $builder->orderBy($builder->qualifyColumn($column), $descending ? 'desc' : 'asc');
+        }
+
+        return $builder;
+    }
+}
