@@ -244,7 +244,21 @@ paths:
       description: Requires permission to view both the port and its device.
       parameters:
         - $ref: '#/components/parameters/DeviceFields'
-      responses: *deviceResponses
+      responses: &relatedDeviceResponses
+        '200':
+          description: A single device, or null data when there is no device.
+          content:
+            application/vnd.api+json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/DeviceDocument'
+                  - $ref: '#/components/schemas/EmptyDocument'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /fdb-entries:
     get:
       tags: [Address Tables]
@@ -315,7 +329,7 @@ paths:
       description: Requires permission to view both the entry and its device.
       parameters:
         - $ref: '#/components/parameters/DeviceFields'
-      responses: *deviceResponses
+      responses: *relatedDeviceResponses
   /fdb-entries/{fdbEntry}/port:
     parameters:
       - $ref: '#/components/parameters/FdbEntryId'
@@ -415,7 +429,7 @@ paths:
       description: Requires permission to view both the entry and its device.
       parameters:
         - $ref: '#/components/parameters/DeviceFields'
-      responses: *deviceResponses
+      responses: *relatedDeviceResponses
   /arp-entries/{arpEntry}/port:
     parameters:
       - $ref: '#/components/parameters/ArpEntryId'
@@ -514,7 +528,7 @@ paths:
       description: Requires permission to view both the adjacency and its device.
       parameters:
         - $ref: '#/components/parameters/DeviceFields'
-      responses: *deviceResponses
+      responses: *relatedDeviceResponses
   /routing/isis-adjacencies/{isisAdjacency}/port:
     parameters:
       - $ref: '#/components/parameters/IsisAdjacencyId'
@@ -523,8 +537,8 @@ paths:
       operationId: getIsisAdjacencyPort
       summary: Show an IS-IS adjacency's local port
       description: |
-        Requires permission to view both the adjacency and its port. An adjacency without a
-        known local port returns null data.
+        Requires permission to view both the adjacency and its port. An adjacency discovered
+        on an unknown local port returns null data, one whose port was deleted is not found.
       parameters:
         - $ref: '#/components/parameters/PortFields'
         - $ref: '#/components/parameters/DeviceFields'

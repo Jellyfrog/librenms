@@ -2,7 +2,6 @@
 
 namespace App\ApiResource\V1;
 
-use ApiPlatform\JsonApi\Filter\SparseFieldset;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
@@ -14,6 +13,7 @@ use App\State\Api\V1\Filter\SortFilter;
 use App\Models\IsisAdjacency as IsisAdjacencyModel;
 use App\State\Api\V1\ModelMapper;
 use App\State\Api\V1\ModelProvider;
+use App\State\Api\V1\SparseFieldsetProvider;
 use Illuminate\Database\Eloquent\Model;
 
 #[ApiResource(
@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Model;
     normalizationContext: ['skip_null_values' => false],
     provider: ModelProvider::class,
     parameters: [
-        'fields' => new QueryParameter(filter: SparseFieldset::class),
+        'fields' => new QueryParameter(provider: SparseFieldsetProvider::class),
         'filter[id]' => new QueryParameter(filter: new FilterableFilter('id')),
         'filter[search]' => new QueryParameter(filter: new FilterableFilter('search')),
         'filter[device]' => new QueryParameter(filter: new FilterableFilter('device_id')),

@@ -42,7 +42,7 @@ final class DeviceApiTest extends DBTestCase
 
     public function testShowIsAJsonApiDocument(): void
     {
-        $device = Device::factory()->create(['sysName' => 'core1', 'disabled' => 1, 'status' => 1]);
+        $device = Device::factory()->create(['sysName' => 'core1', 'disabled' => 1, 'status' => 1, 'last_polled' => '2024-01-01 12:34:56']);
         $this->actingAsAdmin();
 
         $this->getJson("/api/v1/devices/$device->device_id")
@@ -54,6 +54,7 @@ final class DeviceApiTest extends DBTestCase
             ->assertJsonPath('data.attributes.systemName', 'core1')
             ->assertJsonPath('data.attributes.isUp', true)
             ->assertJsonPath('data.attributes.isMonitored', false)
+            ->assertJsonPath('data.attributes.lastPolledAt', $device->refresh()->last_polled?->toISOString()) // 2024-01-01T12:34:56.000000Z in UTC
             ->assertJsonMissingPath('data.attributes.sysName')
             ->assertJsonPath('data.links.self', "/api/v1/devices/$device->device_id")
             ->assertJsonMissingPath('data.relationships');
@@ -72,6 +73,15 @@ final class DeviceApiTest extends DBTestCase
             ->assertJsonPath('meta.itemsPerPage', 2)
             ->assertJsonPath('meta.totalItems', $total)
             ->assertJsonPath('links.prev', '/api/v1/devices?' . http_build_query(['page' => ['number' => 1, 'size' => 2]]));
+
+        // past the last page, such as after deletes, the previous page is the last one and there is no next page
+        $last = (int) ceil($total / 2);
+        $this->getJson('/api/v1/devices?page[size]=2&page[number]=' . ($last + 2))
+            ->assertOk()
+            ->assertJsonCount(0, 'data')
+            ->assertJsonPath('meta.currentPage', $last + 2)
+            ->assertJsonPath('links.prev', '/api/v1/devices?' . http_build_query(['page' => ['number' => $last, 'size' => 2]]))
+            ->assertJsonMissingPath('links.next');
     }
 
     public function testIndexOnlyListsAccessibleDevices(): void
@@ -111,6 +121,8 @@ final class DeviceApiTest extends DBTestCase
         $this->assertCount(1, $ids('filter[os]=apifilteros&filter[hostname][starts_with]=c.'));
         $this->assertCount(3, $ids('filter[os]=apifilteros&filter[isMonitored][in]=true,false'));
         $this->assertCount(1, $ids('filter[os]=apifilteros&filter[isMonitored][neq]=true'));
+        // values are trimmed, as Laravel trims the validated input
+        $this->assertSame([(string) $a->device_id, (string) $b->device_id], $ids('filter[os]=%20apifilteros%20&filter[isMonitored]=true&sort=hostname%20'));
 
         // an ordering of true and false has no meaning
         $this->getJson('/api/v1/devices?filter[isMonitored][gt]=false')->assertStatus(400);

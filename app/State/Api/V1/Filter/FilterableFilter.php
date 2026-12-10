@@ -29,7 +29,7 @@ class FilterableFilter implements FilterInterface, MetadataFilterInterface
     {
         $filters = [];
         foreach (ResourceRequest::filterOperators($values) as $operator => $value) {
-            $filters[$operator] = $this->value($value, (string) $operator, (string) $parameter->getKey());
+            $filters[$operator] = $this->value(ResourceRequest::trim($value), (string) $operator, (string) $parameter->getKey());
         }
 
         return $builder->applyFilters([$this->column => $filters]); // @phpstan-ignore method.notFound (Filterable)

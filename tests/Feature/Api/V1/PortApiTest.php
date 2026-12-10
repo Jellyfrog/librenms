@@ -70,6 +70,32 @@ final class PortApiTest extends DBTestCase
         $this->assertCount(2, $response->json('data'));
     }
 
+    public function testFieldsetsOnlySelectTheFieldsOfTheirType(): void
+    {
+        $port = Port::factory()->for(Device::factory())->create(['ifName' => 'eth0']);
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        // fields[devices] selects the fields of the included devices, the port keeps all of its fields
+        $this->getJson("/api/v1/ports/$port->port_id?include=device&fields[devices]=hostname")
+            ->assertOk()
+            ->assertJsonPath('data.attributes.name', 'eth0')
+            ->assertJsonPath('data.relationships.device.data.id', (string) $port->device_id)
+            ->assertJsonPath('included.0.attributes', ['hostname' => $port->device->hostname]);
+
+        // fieldsets of unknown types or without a type are ignored
+        $this->getJson("/api/v1/ports/$port->port_id?fields[unknown]=name&fields[]=name")
+            ->assertOk()
+            ->assertJsonPath('data.attributes.name', 'eth0')
+            ->assertJsonPath('data.relationships.device.data.id', (string) $port->device_id);
+
+        // an empty fieldset selects no attributes and no relationships
+        $this->getJson("/api/v1/ports/$port->port_id?fields[ports]=")
+            ->assertOk()
+            ->assertJsonPath('data.id', (string) $port->port_id)
+            ->assertJsonMissingPath('data.attributes')
+            ->assertJsonMissingPath('data.relationships');
+    }
+
     public function testPortPermissionShowsThePortButNotItsDevice(): void
     {
         $port = Port::factory()->for(Device::factory())->create();

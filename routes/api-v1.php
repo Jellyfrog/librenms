@@ -4,6 +4,7 @@ use ApiPlatform\Laravel\ApiPlatformMiddleware;
 use ApiPlatform\Laravel\Controller\ApiPlatformController;
 use App\ApiResource\V1;
 use App\Http\Controllers\Api\V1 as Controllers;
+use App\Http\Middleware\ValidateResourceRequest;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -18,7 +19,8 @@ use Illuminate\Support\Facades\Route;
 | Resources are API Platform resources in app/ApiResource/V1. Each of their
 | operations is a route here, with the operation name as the full route name.
 | They are listed rather than read from the resource metadata, which is too slow
-| to build on every boot. ApiV1RoutesTest checks they match.
+| to build on every boot. ApiV1RoutesTest checks they match. Their query parameters
+| are validated before API Platform reads them.
 |
 */
 
@@ -31,7 +33,7 @@ Route::middleware(['auth:sanctum', 'can:api.access'])->group(function (): void {
         Route::get($uri, ApiPlatformController::class)
             ->name($name)
             ->setDefaults(['_api_operation_name' => "api.v1.$name", '_api_resource_class' => $resourceClass])
-            ->middleware(ApiPlatformMiddleware::class . ":api.v1.$name");
+            ->middleware([ValidateResourceRequest::class, ApiPlatformMiddleware::class . ":api.v1.$name"]);
     };
 
     $resource('devices', 'devices.index', V1\Device::class);

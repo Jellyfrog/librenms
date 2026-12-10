@@ -4,7 +4,9 @@ namespace App\Http\Requests\Api\V1;
 
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\InputBag;
 
 /**
  * JSON:API query parameters for a v1 resource: include, fields, sort, filter and page.
@@ -18,6 +20,14 @@ class ResourceRequest extends FormRequest
 {
     public const int DEFAULT_PAGE_SIZE = 50;
     public const int MAX_PAGE_SIZE = 500;
+
+    /**
+     * Only the query string, the parameters API Platform reads. A GET body has no meaning.
+     */
+    protected function getInputSource(): InputBag
+    {
+        return $this->query;
+    }
 
     protected function prepareForValidation(): void
     {
@@ -36,6 +46,19 @@ class ResourceRequest extends FormRequest
     public static function filterOperators(mixed $value): array
     {
         return is_array($value) ? $value : ['eq' => $value];
+    }
+
+    /**
+     * A parameter value as API Platform reads it from the query string, trimmed as
+     * Laravel trims the input this request validates.
+     */
+    public static function trim(mixed $value): mixed
+    {
+        return match (true) {
+            is_string($value) => Str::trim($value),
+            is_array($value) => array_map(self::trim(...), $value),
+            default => $value,
+        };
     }
 
     /**

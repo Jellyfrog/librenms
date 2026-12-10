@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use ApiPlatform\JsonApi\Serializer\CollectionNormalizer as JsonApiCollectionNormalizer;
 use ApiPlatform\Laravel\ApiPlatformProvider;
+use App\State\Api\V1\CollectionNormalizer;
 
 /**
  * API Platform without its own routes: its entrypoint, documentation and JSON-LD
@@ -11,6 +13,13 @@ use ApiPlatform\Laravel\ApiPlatformProvider;
  */
 class ApiPlatformServiceProvider extends ApiPlatformProvider
 {
+    public function register(): void
+    {
+        parent::register();
+
+        $this->app->extend(JsonApiCollectionNormalizer::class, fn (JsonApiCollectionNormalizer $normalizer) => new CollectionNormalizer($normalizer));
+    }
+
     protected function loadRoutesFrom($path): void
     {
     }

@@ -53,7 +53,8 @@ return [
     'cache' => 'array',
 
     'serializer' => [
-        // timestamps in UTC, whatever the application timezone
+        // timestamps in UTC, whatever the application timezone, as Carbon's toISOString(): 2024-01-01T12:34:56.000000Z
+        'datetime_format' => 'Y-m-d\TH:i:s.up',
         'datetime_timezone' => 'UTC',
     ],
 

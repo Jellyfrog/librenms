@@ -6,8 +6,10 @@ use App\Facades\LibrenmsConfig;
 use App\Http\Middleware\EnforceJsonApi;
 use App\Http\Middleware\FormatJsonApiError;
 use App\Models\Device;
+use App\Models\Ipv4Mac;
 use App\Models\IsisAdjacency;
 use App\Models\Port;
+use App\Models\PortsFdb;
 use App\Models\User;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -82,6 +84,9 @@ final class ApiV1Test extends DBTestCase
             'port_id' => $port->port_id,
             'ifIndex' => $port->ifIndex,
         ]);
+        $fdbEntry = PortsFdb::factory()->create(['device_id' => $port->device_id, 'port_id' => $port->port_id]);
+        $arpEntry = Ipv4Mac::factory()->create(['device_id' => $port->device_id, 'port_id' => $port->port_id]);
+        $arpEntryWithoutDevice = Ipv4Mac::factory()->create(['device_id' => null, 'port_id' => 0]);
         $token = User::factory()->admin()->create()->createToken('openapi')->plainTextToken;
         $headers = ['Authorization' => 'Bearer ' . $token];
 
@@ -94,6 +99,9 @@ final class ApiV1Test extends DBTestCase
             ['/devices/{device}/ports', $this->getJson("/api/v1/devices/$port->device_id/ports", $headers)->assertOk()],
             ['/ports', $this->getJson('/api/v1/ports?include=device&fields[ports]=name,device', $headers)->assertOk()],
             ['/ports/{port}/device', $this->getJson("/api/v1/ports/$port->port_id/device", $headers)->assertOk()],
+            ['/fdb-entries', $this->getJson('/api/v1/fdb-entries?include=device,port', $headers)->assertOk()],
+            ['/arp-entries', $this->getJson('/api/v1/arp-entries?include=device,port', $headers)->assertOk()],
+            ['/arp-entries/{arpEntry}/device', $this->getJson("/api/v1/arp-entries/{$arpEntryWithoutDevice->getKey()}/device", $headers)->assertOk()->assertJsonPath('data', null)],
         ];
 
         foreach ($responses as [$path, $response]) {
@@ -103,6 +111,8 @@ final class ApiV1Test extends DBTestCase
         $resources = [
             ['Device', '/devices/{device}', "/devices/$port->device_id"],
             ['Port', '/ports/{port}', "/ports/$port->port_id"],
+            ['FdbEntry', '/fdb-entries/{fdbEntry}', "/fdb-entries/{$fdbEntry->getKey()}"],
+            ['ArpEntry', '/arp-entries/{arpEntry}', "/arp-entries/{$arpEntry->getKey()}"],
             ['IsisAdjacency', '/routing/isis-adjacencies/{isisAdjacency}', "/routing/isis-adjacencies/$adjacency->id"],
         ];
         foreach ($resources as [$schema, $path, $uri]) {
@@ -154,6 +164,9 @@ final class ApiV1Test extends DBTestCase
             ->assertHeader('Content-Type', EnforceJsonApi::CONTENT_TYPE)
             ->assertJsonMissingPath('message')
             ->assertJsonPath('errors.0.status', '401');
+
+        // before the query parameters are validated
+        $this->getJson(self::URI . '?fields=hostname')->assertUnauthorized();
     }
 
     public function testApiAccessPermissionIsRequired(): void
@@ -164,6 +177,7 @@ final class ApiV1Test extends DBTestCase
             ->assertForbidden()
             ->assertJsonPath('errors.0.status', '403');
         $this->getJson(self::URI)->assertForbidden();
+        $this->getJson(self::URI . '?include[]=ports')->assertForbidden();
     }
 
     public function testResourceRequiresViewAny(): void
@@ -222,6 +236,9 @@ final class ApiV1Test extends DBTestCase
             'page[size]=100000' => 'page[size]',
             'page[number]=0' => 'page[number]',
             'page=2' => 'page',
+            'include[]=ports' => 'include',
+            'fields=hostname' => 'fields',
+            'fields[devices][]=hostname' => 'fields[devices]',
         ];
 
         foreach ($parameters as $query => $parameter) {
@@ -230,6 +247,29 @@ final class ApiV1Test extends DBTestCase
                 ->assertJsonPath('errors.0.status', '400')
                 ->assertJsonPath('errors.0.source.parameter', $parameter);
         }
+    }
+
+    public function testOnlyTheQueryStringIsValidated(): void
+    {
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        // a GET body has no meaning, it does not replace the query parameters
+        $this->json('GET', self::URI . '?page[number]=0', ['page' => ['number' => 1]])
+            ->assertStatus(400)
+            ->assertJsonPath('errors.0.source.parameter', 'page[number]');
+        $this->json('GET', self::URI . '?filter[unknown]=1', ['filter' => ['os' => 'linux']])
+            ->assertStatus(400)
+            ->assertJsonPath('errors.0.source.parameter', 'filter[unknown]');
+    }
+
+    public function testHeadResponsesHaveNoContentLocation(): void
+    {
+        $device = Device::factory()->create();
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        // API Platform names a path with a format extension, which no route serves
+        $this->call('HEAD', self::URI . '/' . $device->device_id)->assertOk()->assertHeaderMissing('Content-Location');
+        $this->call('HEAD', self::URI)->assertOk()->assertHeaderMissing('Content-Location');
     }
 
     public function testUnknownLowercaseQueryParametersAreBadRequests(): void

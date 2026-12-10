@@ -5,11 +5,14 @@ namespace LibreNMS\Tests\Feature\Api\V1;
 use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface;
+use ApiPlatform\Metadata\Util\ReflectionClassRecursiveIterator;
+use App\State\Api\V1\ModelProvider;
 use Illuminate\Support\Facades\Route;
 use LibreNMS\Tests\TestCase;
 
 /**
  * routes/api-v1.php lists the API Platform operations, they must match the resources.
+ * API Platform only loads the classes it needs.
  */
 final class ApiV1RoutesTest extends TestCase
 {
@@ -42,5 +45,15 @@ final class ApiV1RoutesTest extends TestCase
         ksort($routes);
         $this->assertNotEmpty($operations);
         $this->assertSame($operations, $routes);
+    }
+
+    public function testOnlyTheStateDirectoryIsLoaded(): void
+    {
+        // ApiPlatformDeferredProvider seeds this lookup, the vendor provider would load every class in app/
+        $this->app->loadDeferredProviders();
+        $classes = array_keys(ReflectionClassRecursiveIterator::getReflectionClassesFromDirectories([app_path()]));
+
+        $this->assertContains(ModelProvider::class, $classes);
+        $this->assertSame([], array_values(array_filter($classes, fn (string $class): bool => ! str_starts_with($class, 'App\\State\\Api\\'))));
     }
 }

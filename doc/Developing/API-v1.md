@@ -13,7 +13,7 @@ OpenAPI source.
 | Middleware | the `api.v1` group in `bootstrap/app.php`: JSON:API errors, content negotiation and reserved query parameters, the `api.v1.enabled` switch |
 | Resources | `app/ApiResource/V1/`, [API Platform](https://api-platform.com/docs/laravel/) resources implementing `ModelResource` |
 | Reading models | `App\State\Api\V1\ModelProvider`, with the filters in `App\State\Api\V1\Filter` |
-| Query parameters | `App\Http\Requests\Api\V1\ResourceRequest`: `include`, `fields`, `sort`, `filter`, `page` |
+| Query parameters | `App\Http\Requests\Api\V1\ResourceRequest`, validated by `ValidateResourceRequest` before API Platform reads them: `include`, `fields`, `sort`, `filter`, `page` |
 | Other endpoints | `app/Http/Controllers/Api/V1/`, such as `/health` and `/system` |
 | API Platform | `config/api-platform.php` and `App\Providers\ApiPlatformServiceProvider` |
 
@@ -39,7 +39,7 @@ API name. Filters map to the model's `Filterable` fields:
     normalizationContext: ['skip_null_values' => false],
     provider: ModelProvider::class,
     parameters: [
-        'fields' => new QueryParameter(filter: SparseFieldset::class),
+        'fields' => new QueryParameter(provider: SparseFieldsetProvider::class),
         'filter[hostname]' => new QueryParameter(filter: new FilterableFilter('hostname')),
         'filter[isMonitored]' => new QueryParameter(filter: new BooleanFilter('disabled', inverted: true)),
         'sort' => new QueryParameter(filter: new SortFilter(['hostname' => 'hostname'])),
