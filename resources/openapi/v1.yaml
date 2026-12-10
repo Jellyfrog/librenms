@@ -581,7 +581,7 @@ components:
     DeviceFields:
       name: fields[devices]
       in: query
-      description: Comma-separated names of device attributes and relationships to return.
+      description: Comma-separated names of device attributes to return.
       schema: { type: string }
       examples:
         default: { value: 'hostname,os', x-disabled: true }

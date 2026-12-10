@@ -151,7 +151,8 @@ Once v1 is final:
   new name over changing an old one.
 - Every document must go through one place for downgrades to apply: API Platform's
   serializer, `MetaDocument` and `FormatJsonApiError`. Don't build v1 JSON by hand
-  in a controller.
+  in a controller. The only exception is the empty related document `{"data": null}`
+  in `ModelProvider`.
 - Retiring a version announces it with `Deprecation` and `Sunset` response headers
   first.
 
