@@ -8,7 +8,6 @@ use ApiPlatform\Metadata\CollectionOperationInterface;
 use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\Link;
 use ApiPlatform\Metadata\Operation;
-use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\State\Pagination\Pagination;
 use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\V1\ModelResource;
@@ -35,7 +34,6 @@ class ModelProvider implements ProviderInterface
     public function __construct(
         private readonly Pagination $pagination,
         private readonly FilterQueryExtension $filters,
-        private readonly ResourceMetadataCollectionFactoryInterface $resourceMetadata,
     ) {
     }
 
@@ -59,29 +57,30 @@ class ModelProvider implements ProviderInterface
         }
 
         if ($operation instanceof CollectionOperationInterface) {
-            return $this->collection($operation, $context, $request, $mapper, $parent);
+            return $this->collection($operation, $context, $request, $mapper, $resource, $parent);
         }
 
         if ($parent !== null) {
             return $this->related($request, $mapper, $resource, ...$parent);
         }
 
-        $model = $this->modelClass($operation)::query()->find($key);
+        $model = $resource::model()::query()->find($key);
         if ($model === null) {
             return null;
         }
         Gate::forUser($request->user())->authorize('view', $model);
 
-        return $resource::fromModel($model, $mapper);
+        return $mapper->resource($resource, $model);
     }
 
     /**
      * @param  array<string, mixed>  $context
+     * @param  class-string<ModelResource>  $resource
      * @param  array{0: Link, 1: Model}|null  $parent
      */
-    private function collection(Operation $operation, array $context, ResourceRequest $request, ModelMapper $mapper, ?array $parent): Paginator
+    private function collection(Operation $operation, array $context, ResourceRequest $request, ModelMapper $mapper, string $resource, ?array $parent): Paginator
     {
-        $modelClass = $this->modelClass($operation);
+        $modelClass = $resource::model();
         Gate::forUser($request->user())->authorize('viewAny', $modelClass);
 
         $query = $modelClass::query()->hasAccess($request->user()); // @phpstan-ignore method.notFound (every v1 model has the hasAccess scope)
@@ -98,9 +97,10 @@ class ModelProvider implements ProviderInterface
             perPage: $this->pagination->getLimit($operation, $context),
             page: $this->pagination->getPage($context),
         );
+        if ($parent !== null) {
+            $paginator->getCollection()->each->setRelation($link->getToProperty(), $model);
+        }
         $paginator->getCollection()->withRelationshipAutoloading();
-
-        $resource = $operation->getClass();
 
         return new Paginator($paginator->through(fn (Model $model): object => $mapper->resource($resource, $model)));
     }
@@ -119,7 +119,7 @@ class ModelProvider implements ProviderInterface
         if ($related instanceof Model) {
             Gate::forUser($request->user())->authorize('view', $related);
 
-            return $resource::fromModel($related, $mapper);
+            return $mapper->resource($resource, $related);
         }
 
         $relation = $parent->$relationship();
@@ -132,7 +132,9 @@ class ModelProvider implements ProviderInterface
 
     private function parentModel(ResourceRequest $request, Link $link, mixed $key): Model
     {
-        $parent = $this->modelClass($this->resourceMetadata->create($link->getFromClass())->getOperation())::query()->findOrFail($key);
+        $resource = $link->getFromClass();
+        assert(is_a($resource, ModelResource::class, true));
+        $parent = $resource::model()::query()->findOrFail($key);
         Gate::forUser($request->user())->authorize('view', $parent);
 
         return $parent;
@@ -146,7 +148,7 @@ class ModelProvider implements ProviderInterface
         $unsupported = array_diff($request->listParameter('include'), $resource::relationships());
 
         if ($unsupported) {
-            throw ValidationException::withMessages(['include' => 'Unsupported include: ' . implode(', ', $unsupported)])->status(400);
+            throw ResourceRequest::badParameter('include', 'Unsupported include: ' . implode(', ', $unsupported));
         }
     }
 
@@ -163,19 +165,8 @@ class ModelProvider implements ProviderInterface
         $supported = array_map(fn ($parameter) => $parameter->getKey(), iterator_to_array($operation->getParameters() ?? []));
         foreach (array_keys((array) $request->input('filter', [])) as $name) {
             if (! in_array("filter[$name]", $supported, true)) {
-                throw ValidationException::withMessages(["filter.$name" => "Unsupported filter: $name"])->status(400);
+                throw ResourceRequest::badParameter("filter.$name", "Unsupported filter: $name");
             }
         }
-    }
-
-    /**
-     * @return class-string<Model>
-     */
-    private function modelClass(Operation $operation): string
-    {
-        $resource = $operation->getClass();
-        assert(is_a($resource, ModelResource::class, true));
-
-        return $resource::model();
     }
 }

@@ -3,9 +3,9 @@
 namespace App\State\Api\V1;
 
 use App\ApiResource\V1\ModelResource;
-use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Maps models to v1 resources for a user. A related model the user may not view is
@@ -35,7 +35,7 @@ final readonly class ModelMapper
      */
     public function related(?Model $model, string $resource): ?ModelResource
     {
-        if ($model === null || ! $this->user instanceof User || ! $this->user->can('view', $model)) {
+        if ($model === null || Gate::forUser($this->user)->denies('view', $model)) {
             return null;
         }
 

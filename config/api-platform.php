@@ -9,9 +9,6 @@
 use App\Http\Requests\Api\V1\ResourceRequest;
 
 return [
-    'title' => 'LibreNMS API',
-    'version' => '1',
-
     'resources' => [
         app_path('ApiResource'),
     ],
@@ -27,28 +24,16 @@ return [
     ],
 
     'defaults' => [
-        'pagination_enabled' => true,
-        'pagination_partial' => false,
-        'pagination_client_enabled' => false,
         'pagination_client_items_per_page' => true,
-        'pagination_client_partial' => false,
         'pagination_items_per_page' => ResourceRequest::DEFAULT_PAGE_SIZE,
         'pagination_maximum_items_per_page' => ResourceRequest::MAX_PAGE_SIZE,
         'route_prefix' => '/api/v1',
-        'middleware' => [],
     ],
 
     // JSON:API page[number] and page[size]
     'pagination' => [
         'page_parameter_name' => 'number',
-        'enabled_parameter_name' => 'pagination',
         'items_per_page_parameter_name' => 'size',
-        'partial_parameter_name' => 'partial',
-    ],
-
-    'jsonapi' => [
-        'use_iri_as_id' => false,
-        'allow_client_generated_id' => false,
     ],
 
     'graphql' => [
@@ -68,7 +53,6 @@ return [
     'cache' => 'array',
 
     'serializer' => [
-        'hydra_prefix' => false,
         // timestamps in UTC, whatever the application timezone
         'datetime_timezone' => 'UTC',
     ],

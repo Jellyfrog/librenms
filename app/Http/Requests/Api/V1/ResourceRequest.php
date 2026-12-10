@@ -24,8 +24,26 @@ class ResourceRequest extends FormRequest
         $filters = $this->input('filter');
 
         if (is_array($filters)) {
-            $this->merge(['filter' => array_map(fn ($value) => is_array($value) ? $value : ['eq' => $value], $filters)]);
+            $this->merge(['filter' => array_map(self::filterOperators(...), $filters)]);
         }
+    }
+
+    /**
+     * The operators of filter[name], where filter[name]=value is short for filter[name][eq]=value.
+     *
+     * @return array<mixed>
+     */
+    public static function filterOperators(mixed $value): array
+    {
+        return is_array($value) ? $value : ['eq' => $value];
+    }
+
+    /**
+     * A 400 Bad Request for an invalid query parameter, such as filter.hostname.
+     */
+    public static function badParameter(string $parameter, string $message): ValidationException
+    {
+        return ValidationException::withMessages([$parameter => $message])->status(400);
     }
 
     /**

@@ -8,6 +8,7 @@ use ApiPlatform\Laravel\Eloquent\Filter\FilterInterface;
 use ApiPlatform\Metadata\Parameter;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use App\Http\Requests\Api\V1\ResourceRequest;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -26,10 +27,8 @@ class FilterableFilter implements FilterInterface, MetadataFilterInterface
 
     public function apply(Builder $builder, mixed $values, Parameter $parameter, array $context = []): Builder
     {
-        $operators = is_array($values) ? $values : ['eq' => $values];
-
         $filters = [];
-        foreach ($operators as $operator => $value) {
+        foreach (ResourceRequest::filterOperators($values) as $operator => $value) {
             $filters[$operator] = $this->value($value, (string) $operator, (string) $parameter->getKey());
         }
 
@@ -71,7 +70,7 @@ class FilterableFilter implements FilterInterface, MetadataFilterInterface
     {
         $name = preg_replace('/^filter\[(.*)]$/', '$1', $parameter);
 
-        throw ValidationException::withMessages(["filter.$name" => "Invalid $operator filter: $name"])->status(400);
+        throw ResourceRequest::badParameter("filter.$name", "Invalid $operator filter: $name");
     }
 
     /**

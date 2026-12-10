@@ -7,7 +7,7 @@ use ApiPlatform\Metadata\Laravel\SkipAutoconfigure;
 use ApiPlatform\Laravel\Eloquent\Filter\FilterInterface;
 use ApiPlatform\Metadata\Parameter;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Validation\ValidationException;
+use App\Http\Requests\Api\V1\ResourceRequest;
 
 /**
  * The JSON:API sort parameter: a comma separated list of sort names, - for descending.
@@ -27,7 +27,7 @@ class SortFilter implements FilterInterface, MetadataFilterInterface
         foreach (array_filter(explode(',', is_string($values) ? $values : '')) as $sort) {
             $descending = str_starts_with($sort, '-');
             $name = $descending ? substr($sort, 1) : $sort;
-            $column = $this->sorts[$name] ?? throw ValidationException::withMessages(['sort' => "Unsupported sort: $name"])->status(400);
+            $column = $this->sorts[$name] ?? throw ResourceRequest::badParameter('sort', "Unsupported sort: $name");
 
             $builder->orderBy($builder->qualifyColumn($column), $descending ? 'desc' : 'asc');
         }
