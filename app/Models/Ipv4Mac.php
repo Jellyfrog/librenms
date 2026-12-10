@@ -18,7 +18,7 @@ class Ipv4Mac extends PortRelatedModel implements Keyable
     protected $table = 'ipv4_mac';
 
     /**
-     * Columns the v1 API may filter on, see App\Http\Controllers\Api\V1\ArpEntryController.
+     * Columns the v1 API may filter on, see App\ApiResource\V1\ArpEntry.
      *
      * @var list<string>
      */

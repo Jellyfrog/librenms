@@ -50,7 +50,7 @@ final class ArpEntry implements ModelResource
     /** MAC address as 12 hex digits without separators, such as 000a1fa3cc14. */
     public string $macAddress;
     /** VRF the entry belongs to, as the name of the SNMP context it was read from. Null or empty for the default VRF. */
-    public ?string $vrfName;
+    public ?string $vrfName = null;
     /** Null when the user may not view the device. */
     public ?Device $device = null;
     /** Null when the entry was learned on an unknown port, or the user may not view the port. */

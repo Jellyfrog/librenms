@@ -2,11 +2,9 @@
 
 use ApiPlatform\Laravel\ApiPlatformMiddleware;
 use ApiPlatform\Laravel\Controller\ApiPlatformController;
-use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
-use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface;
-use App\Http\Controllers\Api\V1;
+use App\ApiResource\V1;
+use App\Http\Controllers\Api\V1 as Controllers;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
 
 /*
 |--------------------------------------------------------------------------
@@ -17,29 +15,45 @@ use Illuminate\Support\Str;
 | middleware group (see bootstrap/app.php). Document the routes in
 | resources/openapi/v1.yaml.
 |
-| Resources are API Platform resources in app/ApiResource/V1, each of their
-| operations is a route here. Operation names are the full route names.
+| Resources are API Platform resources in app/ApiResource/V1. Each of their
+| operations is a route here, with the operation name as the full route name.
+| They are listed rather than read from the resource metadata, which is too slow
+| to build on every boot. ApiV1RoutesTest checks they match.
 |
 */
 
-Route::get('health', V1\HealthController::class)->middleware('throttle:60,1')->name('health');
+Route::get('health', Controllers\HealthController::class)->middleware('throttle:60,1')->name('health');
 
 Route::middleware(['auth:sanctum', 'can:api.access'])->group(function (): void {
-    Route::get('system', V1\SystemController::class)->name('system');
+    Route::get('system', Controllers\SystemController::class)->name('system');
 
-    $metadata = app(ResourceMetadataCollectionFactoryInterface::class);
-    foreach (app(ResourceNameCollectionFactoryInterface::class)->create() as $resourceClass) {
-        if (! str_starts_with($resourceClass, 'App\\ApiResource\\V1\\')) {
-            continue; // API Platform's own error resources
-        }
+    $resource = function (string $uri, string $name, string $resourceClass): void {
+        Route::get($uri, ApiPlatformController::class)
+            ->name($name)
+            ->setDefaults(['_api_operation_name' => "api.v1.$name", '_api_resource_class' => $resourceClass])
+            ->middleware(ApiPlatformMiddleware::class . ":api.v1.$name");
+    };
 
-        foreach ($metadata->create($resourceClass) as $resource) {
-            foreach ($resource->getOperations() ?? [] as $operation) {
-                Route::addRoute($operation->getMethod(), ltrim((string) $operation->getUriTemplate(), '/'), ApiPlatformController::class)
-                    ->name(Str::after((string) $operation->getName(), 'api.v1.'))
-                    ->setDefaults(['_api_operation_name' => $operation->getName(), '_api_resource_class' => $operation->getClass()])
-                    ->middleware(ApiPlatformMiddleware::class . ':' . $operation->getName());
-            }
-        }
-    }
+    $resource('devices', 'devices.index', V1\Device::class);
+    $resource('devices/{device}', 'devices.show', V1\Device::class);
+    $resource('devices/{device}/ports', 'devices.ports', V1\Port::class);
+
+    $resource('ports', 'ports.index', V1\Port::class);
+    $resource('ports/{port}', 'ports.show', V1\Port::class);
+    $resource('ports/{port}/device', 'ports.device', V1\Device::class);
+
+    $resource('fdb-entries', 'fdb-entries.index', V1\FdbEntry::class);
+    $resource('fdb-entries/{fdbEntry}', 'fdb-entries.show', V1\FdbEntry::class);
+    $resource('fdb-entries/{fdbEntry}/device', 'fdb-entries.device', V1\Device::class);
+    $resource('fdb-entries/{fdbEntry}/port', 'fdb-entries.port', V1\Port::class);
+
+    $resource('arp-entries', 'arp-entries.index', V1\ArpEntry::class);
+    $resource('arp-entries/{arpEntry}', 'arp-entries.show', V1\ArpEntry::class);
+    $resource('arp-entries/{arpEntry}/device', 'arp-entries.device', V1\Device::class);
+    $resource('arp-entries/{arpEntry}/port', 'arp-entries.port', V1\Port::class);
+
+    $resource('routing/isis-adjacencies', 'isis-adjacencies.index', V1\IsisAdjacency::class);
+    $resource('routing/isis-adjacencies/{isisAdjacency}', 'isis-adjacencies.show', V1\IsisAdjacency::class);
+    $resource('routing/isis-adjacencies/{isisAdjacency}/device', 'isis-adjacencies.device', V1\Device::class);
+    $resource('routing/isis-adjacencies/{isisAdjacency}/port', 'isis-adjacencies.port', V1\Port::class);
 });

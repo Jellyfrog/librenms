@@ -76,32 +76,32 @@ final class Port implements ModelResource
     /** Name shown in the web UI. */
     public string $displayName;
     /** Interface name. */
-    public ?string $name;
+    public ?string $name = null;
     /** Interface alias configured on the device. */
-    public ?string $description;
+    public ?string $description = null;
     /** SNMP interface index. */
-    public ?int $ifIndex;
+    public ?int $ifIndex = null;
     /** Interface description reported by the device. */
-    public ?string $ifDescr;
+    public ?string $ifDescr = null;
     /** IANA interface type. */
-    public ?string $interfaceType;
-    public ?string $administrativeStatus;
-    public ?string $operationalStatus;
+    public ?string $interfaceType = null;
+    public ?string $administrativeStatus = null;
+    public ?string $operationalStatus = null;
     /** Speed in bits per second. */
-    public ?int $speed;
-    public ?string $duplex;
+    public ?int $speed = null;
+    public ?string $duplex = null;
     /** MTU in bytes. */
-    public ?int $mtu;
-    public ?string $macAddress;
+    public ?int $mtu = null;
+    public ?string $macAddress = null;
     /** Untagged VLAN such as the access VLAN or PVID. */
-    public ?string $untaggedVlan;
+    public ?string $untaggedVlan = null;
     /** Trunk encapsulation such as dot1Q. */
-    public ?string $trunkEncapsulation;
+    public ?string $trunkEncapsulation = null;
     /** Whether polling is enabled for the port. */
     public bool $isPollingEnabled;
     public bool $isIgnored;
     public bool $isDeleted;
-    public ?DateTimeInterface $lastPolledAt;
+    public ?DateTimeInterface $lastPolledAt = null;
     /** Null when the user may not view the device. */
     public ?Device $device = null;
 

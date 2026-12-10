@@ -83,13 +83,12 @@ final class ArpEntryApiTest extends DBTestCase
             ->assertJsonPath('data.attributes.macAddress', '000a1fa3cc14')
             ->assertJsonPath('data.attributes.vrfName', 'vrf-blue')
             ->assertJsonMissingPath('data.attributes.contextName')
-            ->assertJsonPath('data.links.self', route('api.v1.arp-entries.show', $entry->id))
+            ->assertJsonPath('data.links.self', "/api/v1/arp-entries/{$entry->id}")
             ->assertJsonMissingPath('data.attributes.deviceId')
             ->assertJsonMissingPath('data.attributes.portId')
             ->assertJsonMissingPath('data.attributes.ipv4_address')
-            ->assertJsonPath('data.relationships.device.links.related', route('api.v1.arp-entries.device', $entry->id))
-            ->assertJsonPath('data.relationships.port.links.related', route('api.v1.arp-entries.port', $entry->id))
-            ->assertJsonMissingPath('data.relationships.device.data')
+            ->assertJsonPath('data.relationships.device.data.type', 'devices')
+            ->assertJsonPath('data.relationships.port.data.type', 'ports')
             ->assertJsonMissingPath('included');
     }
 
@@ -143,8 +142,8 @@ final class ArpEntryApiTest extends DBTestCase
 
         $this->getJson(self::URI . '/' . $entry->getKey() . '?include=device,port')
             ->assertOk()
-            ->assertJsonPath('data.relationships.device.data', ['id' => (string) $device->device_id, 'type' => 'devices'])
-            ->assertJsonPath('data.relationships.port.data', ['id' => (string) $entry->port_id, 'type' => 'ports'])
+            ->assertJsonPath('data.relationships.device.data', ['type' => 'devices', 'id' => (string) $device->device_id])
+            ->assertJsonPath('data.relationships.port.data', ['type' => 'ports', 'id' => (string) $entry->port_id])
             ->assertJsonCount(2, 'included')
             ->assertJsonFragment(['type' => 'devices', 'id' => (string) $device->device_id])
             ->assertJsonFragment(['type' => 'ports', 'id' => (string) $entry->port_id]);
@@ -214,7 +213,7 @@ final class ArpEntryApiTest extends DBTestCase
         $this->getJson(self::URI)
             ->assertOk()
             ->assertJsonCount(2, 'data')
-            ->assertJsonPath('meta.page.total', 2);
+            ->assertJsonPath('meta.totalItems', 2);
     }
 
     public function testViewPermissionOnlyListsEntriesOnAccessiblePorts(): void
@@ -280,11 +279,7 @@ final class ArpEntryApiTest extends DBTestCase
         $this->getJson($uri)
             ->assertOk()
             ->assertHeader('Content-Type', 'application/vnd.api+json')
-            ->assertExactJson([
-                'links' => ['self' => url($uri)],
-                'data' => null,
-                'jsonapi' => ['version' => '1.1'],
-            ]);
+            ->assertExactJson(['data' => null]);
         $this->getJson(self::URI . '/' . $entry->getKey() . '?include=device,port')
             ->assertOk()
             ->assertJsonPath('data.relationships.port.data', null)
@@ -346,7 +341,7 @@ final class ArpEntryApiTest extends DBTestCase
 
         $data = $this->getJson(self::URI . '/' . $entry->getKey())->assertOk()->json('data');
 
-        $this->assertSame(['id', 'type', 'attributes', 'relationships', 'links'], array_keys($data));
+        $this->assertSame(['id', 'type', 'links', 'attributes', 'relationships'], array_keys($data));
         $this->assertSame(['ipAddress', 'macAddress', 'vrfName'], array_keys($data['attributes']));
         $this->assertSame(['device', 'port'], array_keys($data['relationships']));
     }

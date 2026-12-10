@@ -6,7 +6,6 @@
  * GraphQL and MCP endpoints are not used, the specification is resources/openapi/v1.yaml.
  */
 
-use ApiPlatform\Metadata\UrlGeneratorInterface;
 use App\Http\Requests\Api\V1\ResourceRequest;
 
 return [
@@ -65,13 +64,13 @@ return [
     'enable_entrypoint' => false,
     'mcp' => ['enabled' => false],
 
-    'url_generation_strategy' => UrlGeneratorInterface::ABS_URL,
-
     // metadata is built per request, updates (daily.sh) don't clear the cache store
     'cache' => 'array',
 
     'serializer' => [
         'hydra_prefix' => false,
+        // timestamps in UTC, whatever the application timezone
+        'datetime_timezone' => 'UTC',
     ],
 
     // FormatJsonApiError renders the errors

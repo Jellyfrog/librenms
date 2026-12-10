@@ -47,8 +47,9 @@ final class PortApiTest extends DBTestCase
             ->assertJsonPath('data.attributes.isDeleted', false)
             ->assertJsonMissingPath('data.attributes.ifName')
             ->assertJsonMissingPath('data.attributes.deviceId')
-            ->assertJsonPath('data.relationships.device.links.related', route('api.v1.ports.device', $port->port_id))
-            ->assertJsonMissingPath('data.relationships.device.data')
+            ->assertJsonPath('data.links.self', "/api/v1/ports/$port->port_id")
+            ->assertJsonPath('data.relationships.device.data.type', 'devices')
+            ->assertJsonPath('data.relationships.device.data.id', (string) $port->device_id)
             ->assertJsonMissingPath('included');
     }
 
@@ -60,9 +61,10 @@ final class PortApiTest extends DBTestCase
 
         $response = $this->getJson("/api/v1/ports?filter[device]=$device->device_id&include=device")
             ->assertOk()
-            ->assertJsonPath('data.0.relationships.device.data', ['id' => (string) $device->device_id, 'type' => 'devices'])
+            ->assertJsonPath('data.0.relationships.device.data', ['type' => 'devices', 'id' => (string) $device->device_id])
             ->assertJsonCount(1, 'included')
             ->assertJsonPath('included.0.type', 'devices')
+            ->assertJsonPath('included.0.links.self', "/api/v1/devices/$device->device_id")
             ->assertJsonPath('included.0.attributes.hostname', $device->hostname);
 
         $this->assertCount(2, $response->json('data'));
@@ -80,7 +82,7 @@ final class PortApiTest extends DBTestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', (string) $port->port_id)
-            ->assertJsonPath('data.0.relationships.device.data.id', (string) $port->device_id)
+            ->assertJsonPath('data.0.relationships.device.data', null)
             ->assertJsonMissingPath('included');
 
         $this->getJson("/api/v1/devices/$port->device_id")->assertForbidden();
@@ -97,7 +99,8 @@ final class PortApiTest extends DBTestCase
         $this->getJson("/api/v1/ports/$port->port_id/device")
             ->assertOk()
             ->assertJsonPath('data.type', 'devices')
-            ->assertJsonPath('data.id', (string) $port->device_id);
+            ->assertJsonPath('data.id', (string) $port->device_id)
+            ->assertJsonPath('data.links.self', "/api/v1/devices/$port->device_id");
     }
 
     public function testDeviceRelationshipOfAnOrphanedPortIsNotFound(): void
@@ -200,7 +203,7 @@ final class PortApiTest extends DBTestCase
 
         $data = $this->getJson("/api/v1/ports/$port->port_id")->assertOk()->json('data');
 
-        $this->assertSame(['id', 'type', 'attributes', 'relationships', 'links'], array_keys($data));
+        $this->assertSame(['id', 'type', 'links', 'attributes', 'relationships'], array_keys($data));
         $this->assertSame([
             'displayName',
             'name',

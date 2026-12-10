@@ -77,13 +77,12 @@ final class FdbEntryApiTest extends DBTestCase
             ->assertJsonPath('data.type', 'fdb-entries')
             ->assertJsonPath('data.attributes.macAddress', '000a1fa3cc14')
             ->assertJsonPath('data.attributes.vlan', 120)
-            ->assertJsonPath('data.links.self', route('api.v1.fdb-entries.show', $entry->ports_fdb_id))
+            ->assertJsonPath('data.links.self', "/api/v1/fdb-entries/{$entry->ports_fdb_id}")
             ->assertJsonMissingPath('data.attributes.deviceId')
             ->assertJsonMissingPath('data.attributes.portId')
             ->assertJsonMissingPath('data.attributes.mac_address')
-            ->assertJsonPath('data.relationships.device.links.related', route('api.v1.fdb-entries.device', $entry->ports_fdb_id))
-            ->assertJsonPath('data.relationships.port.links.related', route('api.v1.fdb-entries.port', $entry->ports_fdb_id))
-            ->assertJsonMissingPath('data.relationships.device.data')
+            ->assertJsonPath('data.relationships.device.data.type', 'devices')
+            ->assertJsonPath('data.relationships.port.data.type', 'ports')
             ->assertJsonMissingPath('included');
 
         $this->assertTrue($entry->refresh()->updated_at->equalTo($response->json('data.attributes.updatedAt')));
@@ -123,8 +122,8 @@ final class FdbEntryApiTest extends DBTestCase
 
         $this->getJson(self::URI . '/' . $entry->getKey() . '?include=device,port')
             ->assertOk()
-            ->assertJsonPath('data.relationships.device.data', ['id' => (string) $device->device_id, 'type' => 'devices'])
-            ->assertJsonPath('data.relationships.port.data', ['id' => (string) $entry->port_id, 'type' => 'ports'])
+            ->assertJsonPath('data.relationships.device.data', ['type' => 'devices', 'id' => (string) $device->device_id])
+            ->assertJsonPath('data.relationships.port.data', ['type' => 'ports', 'id' => (string) $entry->port_id])
             ->assertJsonCount(2, 'included')
             ->assertJsonFragment(['type' => 'devices', 'id' => (string) $device->device_id])
             ->assertJsonFragment(['type' => 'ports', 'id' => (string) $entry->port_id]);
@@ -194,7 +193,7 @@ final class FdbEntryApiTest extends DBTestCase
         $this->getJson(self::URI)
             ->assertOk()
             ->assertJsonCount(2, 'data')
-            ->assertJsonPath('meta.page.total', 2);
+            ->assertJsonPath('meta.totalItems', 2);
     }
 
     public function testViewPermissionOnlyListsEntriesOnAccessiblePorts(): void
@@ -260,11 +259,7 @@ final class FdbEntryApiTest extends DBTestCase
         $this->getJson($uri)
             ->assertOk()
             ->assertHeader('Content-Type', 'application/vnd.api+json')
-            ->assertExactJson([
-                'links' => ['self' => url($uri)],
-                'data' => null,
-                'jsonapi' => ['version' => '1.1'],
-            ]);
+            ->assertExactJson(['data' => null]);
         $this->getJson(self::URI . '/' . $entry->getKey() . '?include=device,port')
             ->assertOk()
             ->assertJsonPath('data.relationships.port.data', null)
@@ -316,7 +311,7 @@ final class FdbEntryApiTest extends DBTestCase
 
         $data = $this->getJson(self::URI . '/' . $entry->getKey())->assertOk()->json('data');
 
-        $this->assertSame(['id', 'type', 'attributes', 'relationships', 'links'], array_keys($data));
+        $this->assertSame(['id', 'type', 'links', 'attributes', 'relationships'], array_keys($data));
         $this->assertSame(['macAddress', 'vlan', 'createdAt', 'updatedAt'], array_keys($data['attributes']));
         $this->assertSame(['device', 'port'], array_keys($data['relationships']));
     }

@@ -12,7 +12,6 @@ use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInter
 use ApiPlatform\State\Pagination\Pagination;
 use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\V1\ModelResource;
-use App\Http\Middleware\EnforceJsonApi;
 use App\Http\Requests\Api\V1\ResourceRequest;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -102,16 +101,14 @@ class ModelProvider implements ProviderInterface
         $paginator->getCollection()->withRelationshipAutoloading();
 
         $resource = $operation->getClass();
-        assert(is_a($resource, ModelResource::class, true));
 
-        return new Paginator($paginator->through(fn (Model $model) => $resource::fromModel($model, $mapper)));
+        return new Paginator($paginator->through(fn (Model $model): object => $mapper->resource($resource, $model)));
     }
 
     /**
      * The to-one related resource, such as the device of a port.
      * An empty relationship is null data. A key without a model, such as the device of an orphaned port, is not found.
-     */
-    /**
+     *
      * @param  class-string<ModelResource>  $resource
      */
     private function related(ResourceRequest $request, ModelMapper $mapper, string $resource, Link $link, Model $parent): ModelResource|JsonResponse|null
@@ -130,11 +127,7 @@ class ModelProvider implements ProviderInterface
             return null;
         }
 
-        return new JsonResponse([
-            'links' => ['self' => $request->fullUrl()],
-            'data' => null,
-            'jsonapi' => ['version' => EnforceJsonApi::VERSION],
-        ]);
+        return new JsonResponse(['data' => null]);
     }
 
     private function parentModel(ResourceRequest $request, Link $link, mixed $key): Model
@@ -164,7 +157,7 @@ class ModelProvider implements ProviderInterface
     {
         $validator = Validator::make($request->only('filter'), $query->getModel()::filterValidationRules()); // @phpstan-ignore staticMethod.notFound (Filterable)
         if ($validator->fails()) {
-            throw (new ValidationException($validator))->status(400);
+            throw new ValidationException($validator)->status(400);
         }
 
         $supported = array_map(fn ($parameter) => $parameter->getKey(), iterator_to_array($operation->getParameters() ?? []));

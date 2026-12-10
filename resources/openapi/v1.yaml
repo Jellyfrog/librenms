@@ -186,29 +186,25 @@ paths:
             application/vnd.api+json:
               schema: { $ref: '#/components/schemas/PortCollection' }
               example:
-                jsonapi: { version: '1.1' }
+                links:
+                  self: '/api/v1/ports?include=device&page%5Bnumber%5D=1'
+                  first: '/api/v1/ports?include=device&page%5Bnumber%5D=1'
+                  last: '/api/v1/ports?include=device&page%5Bnumber%5D=2'
+                  next: '/api/v1/ports?include=device&page%5Bnumber%5D=2'
+                meta: { totalItems: 51, itemsPerPage: 50, currentPage: 1 }
                 data:
-                  - type: ports
-                    id: '12'
+                  - id: '12'
+                    type: ports
+                    links: { self: '/api/v1/ports/12' }
                     attributes: { name: eth0, operationalStatus: up }
                     relationships:
                       device:
                         data: { type: devices, id: '3' }
-                        links: { related: 'https://librenms.example.com/api/v1/ports/12/device' }
-                    links: { self: 'https://librenms.example.com/api/v1/ports/12' }
                 included:
-                  - type: devices
-                    id: '3'
+                  - id: '3'
+                    type: devices
+                    links: { self: '/api/v1/devices/3' }
                     attributes: { hostname: core1.example.com }
-                    links: { self: 'https://librenms.example.com/api/v1/devices/3' }
-                links:
-                  self: 'https://librenms.example.com/api/v1/ports?include=device'
-                  first: 'https://librenms.example.com/api/v1/ports?include=device&page%5Bnumber%5D=1&page%5Bsize%5D=50'
-                  last: 'https://librenms.example.com/api/v1/ports?include=device&page%5Bnumber%5D=1&page%5Bsize%5D=50'
-                  prev: null
-                  next: null
-                meta:
-                  page: { currentPage: 1, lastPage: 1, perPage: 50, total: 1 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -571,7 +567,7 @@ components:
     PageNumber:
       name: page[number]
       in: query
-      description: Page number, starting at 1. Follow `links.next` for the next page and see `meta.page` for counts.
+      description: Page number, starting at 1. Follow `links.next` for the next page and see `meta` for counts.
       schema: { type: integer, minimum: 1, default: 1 }
       examples:
         default: { value: 2, x-disabled: true }
@@ -782,12 +778,7 @@ components:
       type: object
       required: [self]
       properties:
-        self: { type: string, format: uri }
-    RelatedLinks:
-      type: object
-      required: [related]
-      properties:
-        related: { type: string, format: uri }
+        self: { type: string, format: uri-reference }
     ResourceId:
       type: string
       pattern: '^[0-9]+$'
@@ -796,17 +787,13 @@ components:
       format: date-time
     SingleDocument:
       type: object
-      required: [jsonapi, links, data]
-      properties:
-        jsonapi: { $ref: '#/components/schemas/JsonApiVersion' }
-        links: { $ref: '#/components/schemas/SelfLinks' }
+      required: [data]
     EmptyDocument:
       description: An empty to-one relationship.
-      allOf:
-        - $ref: '#/components/schemas/SingleDocument'
-        - type: object
-          properties:
-            data: { type: 'null' }
+      type: object
+      required: [data]
+      properties:
+        data: { type: 'null' }
     DeviceDocument:
       allOf:
         - $ref: '#/components/schemas/SingleDocument'
@@ -822,30 +809,25 @@ components:
             included: { $ref: '#/components/schemas/IncludedDevices' }
     CollectionDocument:
       type: object
-      required: [jsonapi, links, meta, data]
+      required: [links, meta, data]
       properties:
-        jsonapi: { $ref: '#/components/schemas/JsonApiVersion' }
         links:
           type: object
-          required: [self, first, last, prev, next]
+          description: Paths of this page and, when there is more than one page, of the first, last, previous and next page.
+          required: [self]
           properties:
-            self: { type: string, format: uri }
-            first: { type: string, format: uri }
-            last: { type: string, format: uri }
-            prev: { type: [string, 'null'], format: uri }
-            next: { type: [string, 'null'], format: uri }
+            self: { type: string, format: uri-reference }
+            first: { type: string, format: uri-reference }
+            last: { type: string, format: uri-reference }
+            prev: { type: string, format: uri-reference }
+            next: { type: string, format: uri-reference }
         meta:
           type: object
-          required: [page]
+          required: [totalItems, itemsPerPage, currentPage]
           properties:
-            page:
-              type: object
-              required: [currentPage, lastPage, perPage, total]
-              properties:
-                currentPage: { type: integer, minimum: 1 }
-                lastPage: { type: integer, minimum: 1 }
-                perPage: { type: integer, minimum: 1, maximum: 500 }
-                total: { type: integer, minimum: 0 }
+            totalItems: { type: integer, minimum: 0 }
+            itemsPerPage: { type: integer, minimum: 1, maximum: 500 }
+            currentPage: { type: integer, minimum: 1 }
     DeviceCollection:
       allOf:
         - $ref: '#/components/schemas/CollectionDocument'
@@ -906,14 +888,6 @@ components:
             lastDiscoveredAt: { $ref: '#/components/schemas/NullableDateTime' }
             lastDiscoveryDuration: { type: [number, 'null'], description: Duration in seconds. }
             createdAt: { $ref: '#/components/schemas/NullableDateTime' }
-        relationships:
-          type: object
-          properties:
-            ports:
-              type: object
-              required: [links]
-              properties:
-                links: { $ref: '#/components/schemas/RelatedLinks' }
     Port:
       type: object
       required: [type, id, links]
@@ -948,11 +922,10 @@ components:
           properties:
             device:
               type: object
-              required: [links]
+              required: [data]
               properties:
-                links: { $ref: '#/components/schemas/RelatedLinks' }
                 data:
-                  description: Related device identifier when the relationship is requested, or null for an orphaned port.
+                  description: Related device identifier, or null when the user may not view the device or the port is orphaned.
                   type: [object, 'null']
                   required: [type, id]
                   properties:
@@ -997,11 +970,10 @@ components:
           properties:
             device:
               type: object
-              required: [links]
+              required: [data]
               properties:
-                links: { $ref: '#/components/schemas/RelatedLinks' }
                 data:
-                  description: Related device identifier when the relationship is requested.
+                  description: Related device identifier, or null when the user may not view the device.
                   type: [object, 'null']
                   required: [type, id]
                   properties:
@@ -1009,11 +981,10 @@ components:
                     id: { $ref: '#/components/schemas/ResourceId' }
             port:
               type: object
-              required: [links]
+              required: [data]
               properties:
-                links: { $ref: '#/components/schemas/RelatedLinks' }
                 data:
-                  description: Related port identifier when the relationship is requested, or null when the address was learned on an unknown port.
+                  description: Related port identifier, or null when the address was learned on an unknown port or the user may not view the port.
                   type: [object, 'null']
                   required: [type, id]
                   properties:
@@ -1054,11 +1025,10 @@ components:
           properties:
             device:
               type: object
-              required: [links]
+              required: [data]
               properties:
-                links: { $ref: '#/components/schemas/RelatedLinks' }
                 data:
-                  description: Related device identifier when the relationship is requested, or null when the entry has no device.
+                  description: Related device identifier, or null when the entry has no device or the user may not view it.
                   type: [object, 'null']
                   required: [type, id]
                   properties:
@@ -1066,11 +1036,10 @@ components:
                     id: { $ref: '#/components/schemas/ResourceId' }
             port:
               type: object
-              required: [links]
+              required: [data]
               properties:
-                links: { $ref: '#/components/schemas/RelatedLinks' }
                 data:
-                  description: Related port identifier when the relationship is requested, or null when the port is no longer known.
+                  description: Related port identifier, or null when the port is no longer known or the user may not view it.
                   type: [object, 'null']
                   required: [type, id]
                   properties:
@@ -1131,11 +1100,10 @@ components:
           properties:
             device:
               type: object
-              required: [links]
+              required: [data]
               properties:
-                links: { $ref: '#/components/schemas/RelatedLinks' }
                 data:
-                  description: Related device identifier when the relationship is requested.
+                  description: Related device identifier, or null when the user may not view the device.
                   type: [object, 'null']
                   required: [type, id]
                   properties:
@@ -1143,11 +1111,10 @@ components:
                     id: { $ref: '#/components/schemas/ResourceId' }
             port:
               type: object
-              required: [links]
+              required: [data]
               properties:
-                links: { $ref: '#/components/schemas/RelatedLinks' }
                 data:
-                  description: Related port identifier when the relationship is requested, or null when the adjacency has no local port.
+                  description: Related port identifier, or null when the adjacency has no local port or the user may not view it.
                   type: [object, 'null']
                   required: [type, id]
                   properties:

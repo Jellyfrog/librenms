@@ -2,6 +2,7 @@
 
 namespace App\State\Api\V1\Filter;
 
+use ApiPlatform\Metadata\FilterInterface as MetadataFilterInterface;
 use ApiPlatform\Metadata\Laravel\SkipAutoconfigure;
 use ApiPlatform\Laravel\Eloquent\Filter\FilterInterface;
 use ApiPlatform\Metadata\Parameter;
@@ -12,7 +13,7 @@ use Illuminate\Validation\ValidationException;
  * The JSON:API sort parameter: a comma separated list of sort names, - for descending.
  */
 #[SkipAutoconfigure]
-class SortFilter implements FilterInterface
+class SortFilter implements FilterInterface, MetadataFilterInterface
 {
     /**
      * @param  array<string, string>  $sorts  sort name => column
@@ -32,5 +33,15 @@ class SortFilter implements FilterInterface
         }
 
         return $builder;
+    }
+
+    /**
+     * Not used, the specification is resources/openapi/v1.yaml.
+     *
+     * @return array{}
+     */
+    public function getDescription(string $resourceClass): array
+    {
+        return [];
     }
 }

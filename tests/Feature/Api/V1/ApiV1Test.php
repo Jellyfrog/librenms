@@ -295,11 +295,9 @@ final class ApiV1Test extends DBTestCase
         Sanctum::actingAs(User::factory()->admin()->create());
 
         $this->getJson(self::URI . '/' . $device->device_id)
-            ->assertJsonPath('jsonapi.version', '1.1')
-            ->assertJsonPath('links.self', url(self::URI . '/' . $device->device_id));
+            ->assertJsonPath('data.links.self', self::URI . '/' . $device->device_id);
         $this->getJson(self::URI . '?sort=hostname')
-            ->assertJsonPath('jsonapi.version', '1.1')
-            ->assertJsonPath('links.self', url(self::URI . '?sort=hostname'));
+            ->assertJsonPath('links.self', self::URI . '?sort=hostname');
         $this->getJson('/api/v1/system')
             ->assertJsonPath('jsonapi.version', '1.1')
             ->assertJsonPath('links.self', url('/api/v1/system'));

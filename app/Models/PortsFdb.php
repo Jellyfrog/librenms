@@ -18,7 +18,7 @@ class PortsFdb extends PortRelatedModel implements Keyable
     use HasFactory, Filterable;
 
     /**
-     * Columns that may be filtered on, see App\Http\Controllers\Api\V1\FdbEntryController for the v1 API.
+     * Columns that may be filtered on, see App\ApiResource\V1\FdbEntry for the v1 API.
      *
      * @var list<string>
      */

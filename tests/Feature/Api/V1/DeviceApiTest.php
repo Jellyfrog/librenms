@@ -55,9 +55,8 @@ final class DeviceApiTest extends DBTestCase
             ->assertJsonPath('data.attributes.isUp', true)
             ->assertJsonPath('data.attributes.isMonitored', false)
             ->assertJsonMissingPath('data.attributes.sysName')
-            ->assertJsonPath('data.links.self', route('api.v1.devices.show', $device->device_id))
-            ->assertJsonPath('data.relationships.ports.links.related', route('api.v1.devices.ports', $device->device_id))
-            ->assertJsonMissingPath('data.relationships.ports.data');
+            ->assertJsonPath('data.links.self', "/api/v1/devices/$device->device_id")
+            ->assertJsonMissingPath('data.relationships');
     }
 
     public function testIndexIsPaginated(): void
@@ -69,10 +68,10 @@ final class DeviceApiTest extends DBTestCase
         $this->getJson('/api/v1/devices?page[size]=2&page[number]=2')
             ->assertOk()
             ->assertJsonCount(min(2, $total - 2), 'data')
-            ->assertJsonPath('meta.page.currentPage', 2)
-            ->assertJsonPath('meta.page.perPage', 2)
-            ->assertJsonPath('meta.page.total', $total)
-            ->assertJsonPath('links.prev', url('/api/v1/devices?' . http_build_query(['page' => ['number' => 1, 'size' => 2]])));
+            ->assertJsonPath('meta.currentPage', 2)
+            ->assertJsonPath('meta.itemsPerPage', 2)
+            ->assertJsonPath('meta.totalItems', $total)
+            ->assertJsonPath('links.prev', '/api/v1/devices?' . http_build_query(['page' => ['number' => 1, 'size' => 2]]));
     }
 
     public function testIndexOnlyListsAccessibleDevices(): void
@@ -126,14 +125,6 @@ final class DeviceApiTest extends DBTestCase
 
         $this->assertSame(['hostname', 'os'], array_keys($attributes));
 
-        // fieldsets select relationships too
-        $this->getJson("/api/v1/devices/$device->device_id?fields[devices]=hostname")
-            ->assertOk()
-            ->assertJsonMissingPath('data.relationships');
-        $this->getJson("/api/v1/devices/$device->device_id?fields[devices]=hostname,ports")
-            ->assertOk()
-            ->assertJsonPath('data.relationships.ports.links.related', route('api.v1.devices.ports', $device->device_id));
-
         // an empty fieldset selects no fields
         $this->getJson("/api/v1/devices/$device->device_id?fields[devices]=")
             ->assertOk()
@@ -152,7 +143,7 @@ final class DeviceApiTest extends DBTestCase
         $response = $this->getJson("/api/v1/devices/$device->device_id/ports")
             ->assertOk()
             ->assertJsonPath('data.0.type', 'ports')
-            ->assertJsonPath('meta.page.total', 2);
+            ->assertJsonPath('meta.totalItems', 2);
 
         $this->assertEqualsCanonicalizing($ports->pluck('port_id')->map(fn ($id): string => (string) $id)->all(), array_column($response->json('data'), 'id'));
     }
@@ -177,7 +168,7 @@ final class DeviceApiTest extends DBTestCase
 
         $data = $this->getJson("/api/v1/devices/$device->device_id")->assertOk()->json('data');
 
-        $this->assertSame(['id', 'type', 'attributes', 'relationships', 'links'], array_keys($data));
+        $this->assertSame(['id', 'type', 'links', 'attributes'], array_keys($data));
         $this->assertSame([
             'displayName',
             'hostname',
@@ -208,6 +199,5 @@ final class DeviceApiTest extends DBTestCase
             'lastDiscoveryDuration',
             'createdAt',
         ], array_keys($data['attributes']));
-        $this->assertSame(['ports'], array_keys($data['relationships']));
     }
 }

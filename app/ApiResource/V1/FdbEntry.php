@@ -49,11 +49,11 @@ final class FdbEntry implements ModelResource
     /** MAC address as 12 hex digits without separators, such as 000a1fa3cc14. */
     public string $macAddress;
     /** VLAN ID the address was learned in. Null when the device does not report one. */
-    public ?int $vlan;
+    public ?int $vlan = null;
     /** When the address was first seen. */
-    public ?DateTimeInterface $createdAt;
+    public ?DateTimeInterface $createdAt = null;
     /** When the address was last seen. */
-    public ?DateTimeInterface $updatedAt;
+    public ?DateTimeInterface $updatedAt = null;
     /** Null when the user may not view the device. */
     public ?Device $device = null;
     /** Null when the entry was learned on an unknown port, or the user may not view the port. */

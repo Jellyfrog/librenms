@@ -11,40 +11,50 @@ OpenAPI source.
 |-------|----------|
 | Routes | `routes/api-v1.php`, served under `/api/v1` and named `api.v1.*` |
 | Middleware | the `api.v1` group in `bootstrap/app.php`: JSON:API errors, content negotiation and reserved query parameters, the `api.v1.enabled` switch |
-| Controllers | `app/Http/Controllers/Api/V1/` |
-| Resources | `app/Http/Resources/Api/V1/`, extending `JsonApiResource` there (Laravel's JSON:API resources) |
+| Resources | `app/ApiResource/V1/`, [API Platform](https://api-platform.com/docs/laravel/) resources implementing `ModelResource` |
+| Reading models | `App\State\Api\V1\ModelProvider`, with the filters in `App\State\Api\V1\Filter` |
 | Query parameters | `App\Http\Requests\Api\V1\ResourceRequest`: `include`, `fields`, `sort`, `filter`, `page` |
+| Other endpoints | `app/Http/Controllers/Api/V1/`, such as `/health` and `/system` |
+| API Platform | `config/api-platform.php` and `App\Providers\ApiPlatformServiceProvider` |
 
 Routes are public unless they are inside the `auth:sanctum` and `can:api.access`
-group in the route file. Controllers authorize with the model's policy, the same
-one the web UI uses, and lists are scoped with the model's `hasAccess` scope.
+group in the route file. Every operation of a resource is listed there, with its
+operation name as the route name. `ApiV1RoutesTest` checks they match.
 
-A list endpoint names the sorts and filters it supports, by API name.
-Filters map to the model's `Filterable` fields:
+A resource is a plain class: its public properties are the attributes in output
+order, and its to-one relationships, typed as other resources. `fromModel()` maps
+an Eloquent model to it. `ModelProvider` authorizes with the model's policy, the
+same one the web UI uses, and scopes lists with the model's `hasAccess` scope.
+
+A resource names the filters and sorts it supports as API Platform parameters, by
+API name. Filters map to the model's `Filterable` fields:
 
 ```php
-public function index(ResourceRequest $request): ResourceCollection
-{
-    $this->authorize('viewAny', Device::class);
-    $request->allowIncludes([]);
-
-    return DeviceResource::collection($request->paginate(
-        Device::query()->hasAccess($request->user()),
-        sorts: ['hostname' => 'hostname'],
-        filters: [
-            'hostname' => 'hostname',
-            'isMonitored' => ['disabled', ResourceRequest::booleanFilter(inverted: true)],
-        ],
-    ));
-}
+#[ApiResource(
+    shortName: 'devices',
+    operations: [
+        new GetCollection(uriTemplate: '/devices', name: 'api.v1.devices.index'),
+        new Get(uriTemplate: '/devices/{device}', name: 'api.v1.devices.show', uriVariables: ['device' => new Link(fromClass: self::class, identifiers: ['id'])]),
+    ],
+    normalizationContext: ['skip_null_values' => false],
+    provider: ModelProvider::class,
+    parameters: [
+        'fields' => new QueryParameter(filter: SparseFieldset::class),
+        'filter[hostname]' => new QueryParameter(filter: new FilterableFilter('hostname')),
+        'filter[isMonitored]' => new QueryParameter(filter: new BooleanFilter('disabled', inverted: true)),
+        'sort' => new QueryParameter(filter: new SortFilter(['hostname' => 'hostname'])),
+    ],
+)]
+final class Device implements ModelResource
 ```
 
 Unsupported or invalid query parameters are a `400` that names the parameter.
 An endpoint specific query parameter needs a character other than a–z, such as
 `withCounts`, all lowercase names are reserved by JSON:API.
 
-Resources and collections add `links.self` and `jsonapi` to the document.
-A document with only `meta`, such as `/system`, is a `MetaDocument`.
+Documents are API Platform's JSON:API documents. Resource links are paths, such as
+`/api/v1/devices/1`. A document with only `meta`, such as `/system`, is a `MetaDocument`.
+Errors are formatted by `FormatJsonApiError`.
 
 Routes and config are cached on container start, so clear them after changing
 endpoints (`php artisan route:clear`, `php artisan config:clear`) and check the
@@ -89,23 +99,23 @@ result with `php artisan route:list --path=api/v1`.
 - Actions include a verb, and a noun when acting on another model, in kebab-case
   like every other path segment: `/alerts/{id}/acknowledge`,
   `/devices/{id}/acknowledge-alerts`.
-- Related resources may be grouped under a section prefix with a route group, in
-  kebab-case, such as the routing resources under `/routing`
-  (`/routing/isis-adjacencies`). The resource `type` stays the bare name
-  (`isis-adjacencies`) and route names carry the section
-  (`api.v1.routing.isis-adjacencies.show`), so relationship links built with
-  `route()` resolve.
+- Related resources may be grouped under a section prefix, in kebab-case, such as
+  the routing resources under `/routing` (`/routing/isis-adjacencies`). The resource
+  `type` and route names stay the bare name (`isis-adjacencies`,
+  `api.v1.isis-adjacencies.show`).
 
 ## Relationships
 
 - Use relationships, not foreign key attributes: a port has `relationships.device`,
   not `deviceId`.
-- Every relationship has a `links.related` URL nested under its owner, named
-  after the relationship: `/devices/{id}/ports`, `/ports/{id}/device`. A to-one relationship may be
-  included with `include`. A to-many relationship is not includable, its related
-  link is a paginated endpoint such as `/devices/{id}/ports`.
-- Included resources are authorized with their own policy, so a relationship
-  never shows a record its own endpoint would refuse.
+- A to-one relationship always has its resource identifier as `data`, and may be
+  included with `include`. Its related resource is also served under its owner,
+  named after the relationship: `/ports/{id}/device`, an operation of the related
+  resource with a `Link` to the owner.
+- A to-many relationship is not a relationship member, it is a paginated
+  endpoint such as `/devices/{id}/ports`.
+- Related resources are authorized with their own policy. One the user may not
+  view is `null`, so a relationship never shows a record its own endpoint would refuse.
 
 ## Metrics
 
@@ -135,13 +145,13 @@ Once v1 is final:
   header and send `Vary: LibreNMS-Api-Version`.
 - The code only builds the latest shape. Each breaking change adds a downgrade
   step that turns the new shape into the previous one. Older versions run the
-  steps from newest to oldest, so controllers and resources never check the version.
+  steps from newest to oldest, so providers and resources never check the version.
 - Downgrades apply to the output, so request-side changes (filter and sort names,
-  defaults, status codes) check the version in the controller. Prefer adding a
+  defaults, status codes) check the version in the provider or filter. Prefer adding a
   new name over changing an old one.
-- Every document must go through one place for downgrades to apply: resources,
-  `ResourceCollection`, `MetaDocument` and `FormatJsonApiError`. Don't build
-  v1 JSON by hand in a controller.
+- Every document must go through one place for downgrades to apply: API Platform's
+  serializer, `MetaDocument` and `FormatJsonApiError`. Don't build v1 JSON by hand
+  in a controller.
 - Retiring a version announces it with `Deprecation` and `Sunset` response headers
   first.
 

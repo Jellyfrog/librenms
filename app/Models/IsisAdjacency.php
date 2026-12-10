@@ -41,7 +41,7 @@ class IsisAdjacency extends PortRelatedModel implements Keyable
     public $timestamps = false;
 
     /**
-     * Columns the v1 API may filter and sort on, see App\Http\Controllers\Api\V1\IsisAdjacencyController.
+     * Columns the v1 API may filter and sort on, see App\ApiResource\V1\IsisAdjacency.
      *
      * @var list<string>
      */

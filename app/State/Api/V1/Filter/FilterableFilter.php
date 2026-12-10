@@ -2,6 +2,7 @@
 
 namespace App\State\Api\V1\Filter;
 
+use ApiPlatform\Metadata\FilterInterface as MetadataFilterInterface;
 use ApiPlatform\Metadata\Laravel\SkipAutoconfigure;
 use ApiPlatform\Laravel\Eloquent\Filter\FilterInterface;
 use ApiPlatform\Metadata\Parameter;
@@ -14,7 +15,7 @@ use Illuminate\Validation\ValidationException;
  * filter[name][operator]=value, filter[name]=value is short for the eq operator.
  */
 #[SkipAutoconfigure]
-class FilterableFilter implements FilterInterface
+class FilterableFilter implements FilterInterface, MetadataFilterInterface
 {
     /**
      * @param  string  $column  the Filterable field
@@ -71,5 +72,15 @@ class FilterableFilter implements FilterInterface
         $name = preg_replace('/^filter\[(.*)]$/', '$1', $parameter);
 
         throw ValidationException::withMessages(["filter.$name" => "Invalid $operator filter: $name"])->status(400);
+    }
+
+    /**
+     * Not used, the specification is resources/openapi/v1.yaml.
+     *
+     * @return array{}
+     */
+    public function getDescription(string $resourceClass): array
+    {
+        return [];
     }
 }

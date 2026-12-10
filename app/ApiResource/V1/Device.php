@@ -68,48 +68,48 @@ final class Device implements ModelResource
     #[ApiProperty(readable: false, identifier: true)]
     public int $id;
     /** Name shown in the web UI. */
-    public ?string $displayName;
+    public ?string $displayName = null;
     /** Hostname or IP used to reach the device. */
     public string $hostname;
     /** Resolved IPv4 or IPv6 address. */
-    public ?string $ipAddress;
+    public ?string $ipAddress = null;
     /** Description entered in LibreNMS. */
-    public ?string $description;
+    public ?string $description = null;
     /** Notes entered in LibreNMS. */
-    public ?string $notes;
+    public ?string $notes = null;
     /** SNMP system name. */
-    public ?string $systemName;
+    public ?string $systemName = null;
     /** SNMP system description. */
-    public ?string $systemDescription;
+    public ?string $systemDescription = null;
     /** SNMP system contact. */
-    public ?string $systemContact;
+    public ?string $systemContact = null;
     /** SNMP object identifier of the device model. */
-    public ?string $sysObjectID;
+    public ?string $sysObjectID = null;
     public bool $isUp;
     /** Reason the device is down. */
     public string $statusReason;
     /** Uptime in seconds. */
-    public ?int $uptime;
+    public ?int $uptime = null;
     public string $deviceType;
-    public ?string $os;
-    public ?string $osVersion;
-    public ?string $osFeatures;
-    public ?string $hardware;
-    public ?string $serialNumber;
+    public ?string $os = null;
+    public ?string $osVersion = null;
+    public ?string $osFeatures = null;
+    public ?string $hardware = null;
+    public ?string $serialNumber = null;
     /** Local BGP autonomous system number. */
-    public ?int $bgpLocalAs;
+    public ?int $bgpLocalAs = null;
     /** Whether the device is enabled for monitoring. */
     public bool $isMonitored;
     public bool $isIgnored;
     public bool $isStatusIgnored;
     public bool $isAlertingEnabled;
-    public ?DateTimeInterface $lastPolledAt;
+    public ?DateTimeInterface $lastPolledAt = null;
     /** Duration in seconds. */
-    public ?float $lastPollDuration;
-    public ?DateTimeInterface $lastDiscoveredAt;
+    public ?float $lastPollDuration = null;
+    public ?DateTimeInterface $lastDiscoveredAt = null;
     /** Duration in seconds. */
-    public ?float $lastDiscoveryDuration;
-    public ?DateTimeInterface $createdAt;
+    public ?float $lastDiscoveryDuration = null;
+    public ?DateTimeInterface $createdAt = null;
 
     public static function model(): string
     {

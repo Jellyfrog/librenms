@@ -18,6 +18,16 @@ final readonly class ModelMapper
     }
 
     /**
+     * @param  class-string  $resource  a ModelResource
+     */
+    public function resource(string $resource, Model $model): object
+    {
+        assert(is_a($resource, ModelResource::class, true));
+
+        return $resource::fromModel($model, $this);
+    }
+
+    /**
      * @template TResource of ModelResource
      *
      * @param  class-string<TResource>  $resource

@@ -47,32 +47,32 @@ final class IsisAdjacency implements ModelResource
     #[ApiProperty(readable: false, identifier: true)]
     public int $id;
     /** SNMP interface index of the local port. */
-    public ?int $ifIndex;
+    public ?int $ifIndex = null;
     /** Administrative state of the circuit, such as on or off. */
-    public ?string $circuitAdministrativeStatus;
+    public ?string $circuitAdministrativeStatus = null;
     /** Narrow (legacy, 0-63) IS-IS metric of the circuit at Level 1. Null when the level is not configured. */
-    public ?int $level1Metric;
+    public ?int $level1Metric = null;
     /** Wide (extended) IS-IS metric of the circuit at Level 1. Null when the level is not configured. */
-    public ?int $level1WideMetric;
+    public ?int $level1WideMetric = null;
     /** Narrow (legacy, 0-63) IS-IS metric of the circuit at Level 2. Null when the level is not configured. */
-    public ?int $level2Metric;
+    public ?int $level2Metric = null;
     /** Wide (extended) IS-IS metric of the circuit at Level 2. Null when the level is not configured. */
-    public ?int $level2WideMetric;
+    public ?int $level2WideMetric = null;
     /** Adjacency state, such as up, down or initializing. */
-    public ?string $state;
-    public ?string $neighborSystemType;
+    public ?string $state = null;
+    public ?string $neighborSystemType = null;
     /** Neighbour system ID. */
-    public ?string $neighborSystemId;
+    public ?string $neighborSystemId = null;
     /** Neighbour priority for the adjacency. */
-    public ?int $neighborPriority;
+    public ?int $neighborPriority = null;
     /** Device uptime, in seconds, when the adjacency last came up. Not a wall-clock time. */
-    public ?int $lastUpTime;
+    public ?int $lastUpTime = null;
     /** Neighbour area address. */
-    public ?string $neighborAreaAddress;
+    public ?string $neighborAreaAddress = null;
     /** Neighbour IP address type, such as ipv4 or ipv6. */
-    public ?string $neighborIpAddressType;
+    public ?string $neighborIpAddressType = null;
     /** Neighbour IP address. */
-    public ?string $neighborIpAddress;
+    public ?string $neighborIpAddress = null;
     /** Null when the user may not view the device. */
     public ?Device $device = null;
     /** Null when the local port is unknown, or the user may not view the port. */
