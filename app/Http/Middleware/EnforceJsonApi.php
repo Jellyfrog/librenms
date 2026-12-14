@@ -44,6 +44,8 @@ class EnforceJsonApi
 
         $response = $next($request);
         $response->headers->set('Content-Type', self::CONTENT_TYPE);
+        // API Platform sets it on HEAD responses, as a path with a format extension no route serves
+        $response->headers->remove('Content-Location');
 
         return $response;
     }

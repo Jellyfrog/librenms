@@ -1,13 +1,10 @@
 <?php
 
-use App\Http\Controllers\Api\V1;
-use App\Http\Resources\Api\V1\ArpEntryResource;
-use App\Http\Resources\Api\V1\DeviceGroupResource;
-use App\Http\Resources\Api\V1\DeviceResource;
-use App\Http\Resources\Api\V1\FdbEntryResource;
-use App\Http\Resources\Api\V1\IsisAdjacencyResource;
-use App\Http\Resources\Api\V1\LocationResource;
-use App\Http\Resources\Api\V1\PortResource;
+use ApiPlatform\Laravel\ApiPlatformMiddleware;
+use ApiPlatform\Laravel\Controller\ApiPlatformController;
+use App\ApiResource\V1;
+use App\Http\Controllers\Api\V1 as Controllers;
+use App\Http\Middleware\ValidateResourceRequest;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -19,25 +16,56 @@ use Illuminate\Support\Facades\Route;
 | middleware group (see bootstrap/app.php). Document the routes in
 | resources/openapi/v1.yaml.
 |
-| Resources use the jsonApiResource route macro (see AppServiceProvider), it
-| adds a related route for each of the resource's relationships. Route names
-| must match the resource type, the resource links use them.
+| Resources are API Platform resources in app/ApiResource/V1. Each of their
+| operations is a route here, with the operation name as the full route name.
+| They are listed rather than read from the resource metadata, which is too slow
+| to build on every boot. ApiV1RoutesTest checks they match. Their query parameters
+| are validated before API Platform reads them.
 |
 */
 
-Route::get('health', V1\HealthController::class)->middleware('throttle:60,1')->name('health');
+Route::get('health', Controllers\HealthController::class)->middleware('throttle:60,1')->name('health');
 
 Route::middleware(['auth:sanctum', 'can:api.access'])->group(function (): void {
-    Route::get('system', V1\SystemController::class)->name('system');
+    Route::get('system', Controllers\SystemController::class)->name('system');
 
-    Route::jsonApiResource('devices', V1\DeviceController::class, DeviceResource::class);
-    Route::jsonApiResource('device-groups', V1\DeviceGroupController::class, DeviceGroupResource::class);
-    Route::jsonApiResource('locations', V1\LocationController::class, LocationResource::class);
-    Route::jsonApiResource('ports', V1\PortController::class, PortResource::class);
-    Route::jsonApiResource('fdb-entries', V1\FdbEntryController::class, FdbEntryResource::class);
-    Route::jsonApiResource('arp-entries', V1\ArpEntryController::class, ArpEntryResource::class);
+    $resource = function (string $uri, string $name, string $resourceClass): void {
+        Route::get($uri, ApiPlatformController::class)
+            ->name($name)
+            ->setDefaults(['_api_operation_name' => "api.v1.$name", '_api_resource_class' => $resourceClass])
+            ->middleware([ValidateResourceRequest::class, ApiPlatformMiddleware::class . ":api.v1.$name"]);
+    };
 
-    Route::prefix('routing')->group(function (): void {
-        Route::jsonApiResource('isis-adjacencies', V1\IsisAdjacencyController::class, IsisAdjacencyResource::class);
-    });
+    $resource('devices', 'devices.index', V1\Device::class);
+    $resource('devices/{device}', 'devices.show', V1\Device::class);
+    $resource('devices/{device}/location', 'devices.location', V1\Location::class);
+    $resource('devices/{device}/ports', 'devices.ports', V1\Port::class);
+    $resource('devices/{device}/groups', 'devices.groups', V1\DeviceGroup::class);
+
+    $resource('device-groups', 'device-groups.index', V1\DeviceGroup::class);
+    $resource('device-groups/{deviceGroup}', 'device-groups.show', V1\DeviceGroup::class);
+    $resource('device-groups/{deviceGroup}/devices', 'device-groups.devices', V1\Device::class);
+
+    $resource('locations', 'locations.index', V1\Location::class);
+    $resource('locations/{location}', 'locations.show', V1\Location::class);
+    $resource('locations/{location}/devices', 'locations.devices', V1\Device::class);
+
+    $resource('ports', 'ports.index', V1\Port::class);
+    $resource('ports/{port}', 'ports.show', V1\Port::class);
+    $resource('ports/{port}/device', 'ports.device', V1\Device::class);
+
+    $resource('fdb-entries', 'fdb-entries.index', V1\FdbEntry::class);
+    $resource('fdb-entries/{fdbEntry}', 'fdb-entries.show', V1\FdbEntry::class);
+    $resource('fdb-entries/{fdbEntry}/device', 'fdb-entries.device', V1\Device::class);
+    $resource('fdb-entries/{fdbEntry}/port', 'fdb-entries.port', V1\Port::class);
+
+    $resource('arp-entries', 'arp-entries.index', V1\ArpEntry::class);
+    $resource('arp-entries/{arpEntry}', 'arp-entries.show', V1\ArpEntry::class);
+    $resource('arp-entries/{arpEntry}/device', 'arp-entries.device', V1\Device::class);
+    $resource('arp-entries/{arpEntry}/port', 'arp-entries.port', V1\Port::class);
+
+    $resource('routing/isis-adjacencies', 'isis-adjacencies.index', V1\IsisAdjacency::class);
+    $resource('routing/isis-adjacencies/{isisAdjacency}', 'isis-adjacencies.show', V1\IsisAdjacency::class);
+    $resource('routing/isis-adjacencies/{isisAdjacency}/device', 'isis-adjacencies.device', V1\Device::class);
+    $resource('routing/isis-adjacencies/{isisAdjacency}/port', 'isis-adjacencies.port', V1\Port::class);
 });

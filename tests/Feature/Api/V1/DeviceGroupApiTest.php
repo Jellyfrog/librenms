@@ -75,9 +75,8 @@ final class DeviceGroupApiTest extends DBTestCase
             ->assertJsonPath('data.attributes.groupType', 'static')
             ->assertJsonMissingPath('data.attributes.rules')
             ->assertJsonMissingPath('data.attributes.desc')
-            ->assertJsonPath('data.links.self', route('api.v1.device-groups.show', $group->id))
-            ->assertJsonPath('data.relationships.devices.links.related', route('api.v1.device-groups.devices', $group->id))
-            ->assertJsonMissingPath('data.relationships.devices.data');
+            ->assertJsonPath('data.links.self', "/api/v1/device-groups/{$group->id}")
+            ->assertJsonMissingPath('data.relationships');
     }
 
     public function testFilterAndSort(): void
@@ -208,8 +207,7 @@ final class DeviceGroupApiTest extends DBTestCase
 
         $data = $this->getJson(self::URI . '/' . $group->id)->assertOk()->json('data');
 
-        $this->assertSame(['id', 'type', 'attributes', 'relationships', 'links'], array_keys($data));
+        $this->assertSame(['id', 'type', 'links', 'attributes'], array_keys($data));
         $this->assertSame(['name', 'description', 'groupType'], array_keys($data['attributes']));
-        $this->assertSame(['devices'], array_keys($data['relationships']));
     }
 }

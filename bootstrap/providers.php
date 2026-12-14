@@ -5,6 +5,8 @@ declare(strict_types=1);
 return [
     App\Providers\ConfigServiceProvider::class,
     App\Providers\AppServiceProvider::class,
+    App\Providers\ApiPlatformServiceProvider::class,
+    App\Providers\ApiPlatformDeferredProvider::class,
     App\Providers\CliServiceProvider::class,
     App\Providers\ComposerServiceProvider::class,
     App\Providers\DatastoreServiceProvider::class,

@@ -74,15 +74,15 @@ final class IsisAdjacencyApiTest extends DBTestCase
             ->assertOk()
             ->assertJsonPath('data.id', (string) $adjacency->id)
             ->assertJsonPath('data.type', 'isis-adjacencies')
+            ->assertJsonPath('data.links.self', self::URI . "/$adjacency->id")
             ->assertJsonPath('data.attributes.state', 'up')
             ->assertJsonPath('data.attributes.neighborSystemId', '0000.0000.0001')
             ->assertJsonPath('data.attributes.neighborIpAddress', '10.0.0.1')
             ->assertJsonMissingPath('data.attributes.deviceId')
             ->assertJsonMissingPath('data.attributes.portId')
             ->assertJsonMissingPath('data.attributes.isisISAdjState')
-            ->assertJsonPath('data.relationships.device.links.related', route('api.v1.isis-adjacencies.device', $adjacency->id))
-            ->assertJsonPath('data.relationships.port.links.related', route('api.v1.isis-adjacencies.port', $adjacency->id))
-            ->assertJsonMissingPath('data.relationships.device.data')
+            ->assertJsonPath('data.relationships.device.data.type', 'devices')
+            ->assertJsonPath('data.relationships.port.data.type', 'ports')
             ->assertJsonMissingPath('included');
     }
 
@@ -143,8 +143,8 @@ final class IsisAdjacencyApiTest extends DBTestCase
 
         $this->getJson(self::URI . '/' . $adjacency->id . '?include=device,port')
             ->assertOk()
-            ->assertJsonPath('data.relationships.device.data', ['id' => (string) $device->device_id, 'type' => 'devices'])
-            ->assertJsonPath('data.relationships.port.data', ['id' => (string) $adjacency->port_id, 'type' => 'ports'])
+            ->assertJsonPath('data.relationships.device.data', ['type' => 'devices', 'id' => (string) $device->device_id])
+            ->assertJsonPath('data.relationships.port.data', ['type' => 'ports', 'id' => (string) $adjacency->port_id])
             ->assertJsonCount(2, 'included')
             ->assertJsonFragment(['type' => 'devices', 'id' => (string) $device->device_id])
             ->assertJsonFragment(['type' => 'ports', 'id' => (string) $adjacency->port_id]);
@@ -214,7 +214,7 @@ final class IsisAdjacencyApiTest extends DBTestCase
         $this->getJson(self::URI)
             ->assertOk()
             ->assertJsonCount(2, 'data')
-            ->assertJsonPath('meta.page.total', 2);
+            ->assertJsonPath('meta.totalItems', 2);
     }
 
     public function testViewPermissionOnlyListsAdjacenciesOnAccessiblePorts(): void
@@ -313,11 +313,7 @@ final class IsisAdjacencyApiTest extends DBTestCase
         $this->getJson($uri)
             ->assertOk()
             ->assertHeader('Content-Type', 'application/vnd.api+json')
-            ->assertExactJson([
-                'links' => ['self' => url($uri)],
-                'data' => null,
-                'jsonapi' => ['version' => '1.1'],
-            ]);
+            ->assertExactJson(['data' => null]);
         $this->getJson($uri . '?include=bogus')->assertStatus(400);
         $this->getJson(self::URI . '/999999/port')->assertNotFound();
     }
@@ -347,7 +343,7 @@ final class IsisAdjacencyApiTest extends DBTestCase
         $this->getJson(self::URI . '/' . $adjacency->id . '?include=device,port')
             ->assertOk()
             ->assertJsonPath('data.relationships.port.data', null)
-            ->assertJsonPath('data.relationships.device.data', ['id' => (string) $device->device_id, 'type' => 'devices'])
+            ->assertJsonPath('data.relationships.device.data', ['type' => 'devices', 'id' => (string) $device->device_id])
             ->assertJsonCount(1, 'included');
     }
 
@@ -405,7 +401,7 @@ final class IsisAdjacencyApiTest extends DBTestCase
 
         $data = $this->getJson(self::URI . '/' . $adjacency->id)->assertOk()->json('data');
 
-        $this->assertSame(['id', 'type', 'attributes', 'relationships', 'links'], array_keys($data));
+        $this->assertSame(['id', 'type', 'links', 'attributes', 'relationships'], array_keys($data));
         $this->assertSame([
             'ifIndex',
             'circuitAdministrativeStatus',

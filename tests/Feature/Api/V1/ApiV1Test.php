@@ -9,12 +9,12 @@ use App\Http\Middleware\EnforceJsonApi;
 use App\Http\Middleware\FormatJsonApiError;
 use App\Models\Device;
 use App\Models\DeviceGroup;
+use App\Models\Ipv4Mac;
 use App\Models\IsisAdjacency;
 use App\Models\Location;
 use App\Models\Port;
+use App\Models\PortsFdb;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request;
@@ -94,6 +94,8 @@ final class ApiV1Test extends DBTestCase
         $unlocated = Device::factory()->create(['location_id' => null]);
         $group = DeviceGroup::factory()->create();
         $group->devices()->attach($port->device_id);
+        $fdbEntry = PortsFdb::factory()->create(['device_id' => $port->device_id, 'port_id' => $port->port_id]);
+        $arpEntry = Ipv4Mac::factory()->create(['device_id' => $port->device_id, 'port_id' => $port->port_id]);
         $token = User::factory()->admin()->create()->createToken('openapi')->plainTextToken;
         $headers = ['Authorization' => 'Bearer ' . $token];
 
@@ -114,6 +116,8 @@ final class ApiV1Test extends DBTestCase
             ['/device-groups/{deviceGroup}/devices', $this->getJson("/api/v1/device-groups/$group->id/devices", $headers)->assertOk()],
             ['/locations', $this->getJson('/api/v1/locations', $headers)->assertOk()],
             ['/locations/{location}/devices', $this->getJson("/api/v1/locations/$location->id/devices", $headers)->assertOk()],
+            ['/fdb-entries', $this->getJson('/api/v1/fdb-entries?include=device,port', $headers)->assertOk()],
+            ['/arp-entries', $this->getJson('/api/v1/arp-entries?include=device,port', $headers)->assertOk()],
         ];
 
         foreach ($responses as [$path, $response]) {
@@ -123,6 +127,8 @@ final class ApiV1Test extends DBTestCase
         $resources = [
             ['Device', '/devices/{device}', "/devices/$port->device_id"],
             ['Port', '/ports/{port}', "/ports/$port->port_id"],
+            ['FdbEntry', '/fdb-entries/{fdbEntry}', "/fdb-entries/{$fdbEntry->getKey()}"],
+            ['ArpEntry', '/arp-entries/{arpEntry}', "/arp-entries/{$arpEntry->getKey()}"],
             ['IsisAdjacency', '/routing/isis-adjacencies/{isisAdjacency}', "/routing/isis-adjacencies/$adjacency->id"],
             ['DeviceGroup', '/device-groups/{deviceGroup}', "/device-groups/$group->id"],
             ['Location', '/locations/{location}', "/locations/$location->id"],
@@ -135,46 +141,6 @@ final class ApiV1Test extends DBTestCase
                 array_keys($response->json('data.attributes')),
                 "Documented attributes for $schema"
             );
-        }
-    }
-
-    /**
-     * Relationship routes come from the resources, the specification test covers their paths.
-     */
-    public function testRelationshipsMatchTheirRoutesAndModels(): void
-    {
-        $request = Request::create('/');
-        $relationships = 0;
-
-        foreach (Route::getRoutes()->getRoutes() as $route) {
-            if (! $route->named('api.v1.*') || ! isset($route->defaults['relationship'])) {
-                continue;
-            }
-
-            $resource = $route->defaults['resource'];
-            $relationship = $resource::relationship($route->defaults['relationship']);
-            $parent = new $resource::$model;
-            $relation = $parent->{$relationship->name}();
-            $description = $resource . ' ' . $relationship->name;
-            $relationships++;
-
-            $this->assertSame('api.v1.' . new $resource($parent)->toType($request) . ".$relationship->name", $route->getName(), "Route name of $description");
-            $this->assertInstanceOf($relationship->resource::$model, $relation->getRelated(), "Related model of $description");
-            $this->assertSame($relationship->toMany, ! $relation instanceof BelongsTo && ! $relation instanceof HasOne, "Cardinality of $description");
-        }
-
-        $this->assertGreaterThan(0, $relationships);
-    }
-
-    public function testEveryResourceSetsItsModel(): void
-    {
-        foreach (glob(app_path('Http/Resources/Api/V1/*Resource.php')) as $file) {
-            $resource = 'App\\Http\\Resources\\Api\\V1\\' . basename($file, '.php');
-            if (new \ReflectionClass($resource)->isAbstract()) {
-                continue;
-            }
-
-            $this->assertTrue(isset($resource::$model), "$resource sets \$model");
         }
     }
 
@@ -216,6 +182,9 @@ final class ApiV1Test extends DBTestCase
             ->assertHeader('Content-Type', EnforceJsonApi::CONTENT_TYPE)
             ->assertJsonMissingPath('message')
             ->assertJsonPath('errors.0.status', '401');
+
+        // before the query parameters are validated
+        $this->getJson(self::URI . '?fields=hostname')->assertUnauthorized();
     }
 
     public function testApiAccessPermissionIsRequired(): void
@@ -226,6 +195,7 @@ final class ApiV1Test extends DBTestCase
             ->assertForbidden()
             ->assertJsonPath('errors.0.status', '403');
         $this->getJson(self::URI)->assertForbidden();
+        $this->getJson(self::URI . '?include[]=ports')->assertForbidden();
     }
 
     public function testResourceRequiresViewAny(): void
@@ -284,6 +254,9 @@ final class ApiV1Test extends DBTestCase
             'page[size]=100000' => 'page[size]',
             'page[number]=0' => 'page[number]',
             'page=2' => 'page',
+            'include[]=ports' => 'include',
+            'fields=hostname' => 'fields',
+            'fields[devices][]=hostname' => 'fields[devices]',
         ];
 
         foreach ($parameters as $query => $parameter) {
@@ -292,6 +265,29 @@ final class ApiV1Test extends DBTestCase
                 ->assertJsonPath('errors.0.status', '400')
                 ->assertJsonPath('errors.0.source.parameter', $parameter);
         }
+    }
+
+    public function testOnlyTheQueryStringIsValidated(): void
+    {
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        // a GET body has no meaning, it does not replace the query parameters
+        $this->json('GET', self::URI . '?page[number]=0', ['page' => ['number' => 1]])
+            ->assertStatus(400)
+            ->assertJsonPath('errors.0.source.parameter', 'page[number]');
+        $this->json('GET', self::URI . '?filter[unknown]=1', ['filter' => ['os' => 'linux']])
+            ->assertStatus(400)
+            ->assertJsonPath('errors.0.source.parameter', 'filter[unknown]');
+    }
+
+    public function testHeadResponsesHaveNoContentLocation(): void
+    {
+        $device = Device::factory()->create();
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        // API Platform names a path with a format extension, which no route serves
+        $this->call('HEAD', self::URI . '/' . $device->device_id)->assertOk()->assertHeaderMissing('Content-Location');
+        $this->call('HEAD', self::URI)->assertOk()->assertHeaderMissing('Content-Location');
     }
 
     public function testUnknownLowercaseQueryParametersAreBadRequests(): void
@@ -357,11 +353,9 @@ final class ApiV1Test extends DBTestCase
         Sanctum::actingAs(User::factory()->admin()->create());
 
         $this->getJson(self::URI . '/' . $device->device_id)
-            ->assertJsonPath('jsonapi.version', '1.1')
-            ->assertJsonPath('links.self', url(self::URI . '/' . $device->device_id));
+            ->assertJsonPath('data.links.self', self::URI . '/' . $device->device_id);
         $this->getJson(self::URI . '?sort=hostname')
-            ->assertJsonPath('jsonapi.version', '1.1')
-            ->assertJsonPath('links.self', url(self::URI . '?sort=hostname'));
+            ->assertJsonPath('links.self', self::URI . '?sort=hostname');
         $this->getJson('/api/v1/system')
             ->assertJsonPath('jsonapi.version', '1.1')
             ->assertJsonPath('links.self', url('/api/v1/system'));

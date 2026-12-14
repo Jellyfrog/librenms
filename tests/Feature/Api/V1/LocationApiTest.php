@@ -78,9 +78,8 @@ final class LocationApiTest extends DBTestCase
             ->assertJsonPath('data.attributes.hasFixedCoordinates', true)
             ->assertJsonMissingPath('data.attributes.location')
             ->assertJsonMissingPath('data.attributes.lat')
-            ->assertJsonPath('data.links.self', route('api.v1.locations.show', $location->id))
-            ->assertJsonPath('data.relationships.devices.links.related', route('api.v1.locations.devices', $location->id))
-            ->assertJsonMissingPath('data.relationships.devices.data');
+            ->assertJsonPath('data.links.self', "/api/v1/locations/{$location->id}")
+            ->assertJsonMissingPath('data.relationships');
     }
 
     public function testLocationWithoutCoordinates(): void
@@ -220,8 +219,7 @@ final class LocationApiTest extends DBTestCase
 
         $data = $this->getJson(self::URI . '/' . $location->id)->assertOk()->json('data');
 
-        $this->assertSame(['id', 'type', 'attributes', 'relationships', 'links'], array_keys($data));
+        $this->assertSame(['id', 'type', 'links', 'attributes'], array_keys($data));
         $this->assertSame(['name', 'latitude', 'longitude', 'hasFixedCoordinates', 'updatedAt'], array_keys($data['attributes']));
-        $this->assertSame(['devices'], array_keys($data['relationships']));
     }
 }

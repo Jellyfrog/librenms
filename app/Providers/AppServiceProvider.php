@@ -9,7 +9,6 @@ use App\ApiClients\NominatimApi;
 use App\Discovery\Sensor as DiscoverySensor;
 use App\Facades\LibrenmsConfig;
 use App\Horizon\Supervisors;
-use App\Http\Controllers\Api\V1\RelationshipController;
 use App\Models\Device;
 use App\Models\DeviceGroup;
 use App\Models\Location;
@@ -30,7 +29,6 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Horizon\Console\HorizonCommand;
 use Laravel\Horizon\Events\MasterSupervisorLooped;
@@ -150,31 +148,6 @@ class AppServiceProvider extends ServiceProvider
 
         $this->bootAuth();
         $this->bootHorizon();
-        $this->bootRouteMacros();
-    }
-
-    private function bootRouteMacros(): void
-    {
-        /*
-         * A read-only v1 JSON:API resource: index, show and the related link of each of the
-         * resource's relationships, such as arp-entries/{arpEntry}/port named arp-entries.port.
-         * The RelationshipController serves the related links.
-         *
-         * @param  class-string<\App\Http\Resources\Api\V1\JsonApiResource>  $resource
-         */
-        Route::macro('jsonApiResource', function (string $name, string $controller, string $resource): void {
-            /** @var \Illuminate\Routing\Router $this */
-            $parameter = Str::camel(Str::singular($name));
-
-            $this->apiResource($name, $controller)->only(['index', 'show'])->parameters([$name => $parameter]);
-
-            foreach ($resource::relationships() as $relationship) {
-                $this->get("$name/{{$parameter}}/" . Str::kebab($relationship->name), RelationshipController::class)
-                    ->name("$name.$relationship->name")
-                    ->defaults('resource', $resource)
-                    ->defaults('relationship', $relationship->name);
-            }
-        });
     }
 
     /**
