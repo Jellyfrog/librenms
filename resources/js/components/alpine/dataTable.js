@@ -1,6 +1,5 @@
 import Alpine from "alpinejs";
 import {
-    columnVisibilityFeature,
     createFilteredRowModel,
     createPaginatedRowModel,
     createSortedRowModel,
@@ -11,8 +10,6 @@ import {
     rowPaginationFeature,
     rowSortingFeature,
     sortFn_alphanumeric,
-    sortFn_basic,
-    sortFn_text,
     tableFeatures,
 } from "@tanstack/alpine-table";
 
@@ -20,12 +17,11 @@ const features = tableFeatures({
     globalFilteringFeature,
     rowSortingFeature,
     rowPaginationFeature,
-    columnVisibilityFeature,
     filteredRowModel: createFilteredRowModel(),
     sortedRowModel: createSortedRowModel(),
     paginatedRowModel: createPaginatedRowModel(),
     filterFns: { includesString: filterFn_includesString },
-    sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic, text: sortFn_text },
+    sortFns: { alphanumeric: sortFn_alphanumeric },
 });
 
 // server mode tables reload on this interval, like bootgrid tables did
@@ -88,22 +84,22 @@ function readColumns(root) {
  */
 export default function dataTable(config) {
     const local = config.local === true;
-    const rowKey = config.rowKey ?? "id";
+    const rowKey = config.rowKey;
     const storageKey = config.name ? `librenms.data-table.${config.name}` : null;
     const saved = (storageKey && storage.get(storageKey)) || {};
-    const perPageOptions = config.perPageOptions ?? [];
     // a saved page size only applies while the table still offers it
-    const perPage = perPageOptions.includes(Number(saved.perPage)) ? Number(saved.perPage) : Number(config.perPage ?? 50);
+    const perPage = config.perPageOptions.includes(Number(saved.perPage)) ? Number(saved.perPage) : Number(config.perPage);
 
     const state = Alpine.reactive({
         // bumped when data changes, the rows themselves stay out of Alpine's reactivity:
         // local mode sorts and searches every row, through a proxy that would track every field read
         version: 0,
         total: 0,
-        sorting: Object.entries(config.sort ?? {}).map(([id, dir]) => ({ id, desc: dir === "desc" })),
+        sorting: Object.entries(config.sort).map(([id, dir]) => ({ id, desc: dir === "desc" })),
         pagination: { pageIndex: 0, pageSize: toPageSize(perPage) },
+        // column id => false for hidden columns, every cell's isVisible() depends on its own key
         columnVisibility: {},
-        filter: config.filter ?? {},
+        filter: config.filter,
     });
 
     // x-for key and TanStack row id: rowKey, or the position when a row has no rowKey
@@ -117,10 +113,12 @@ export default function dataTable(config) {
     };
     let request = null;
     let refreshTimer = null;
+    // a tab nobody looks at skips the periodic reload and catches up when it is shown again
+    let missedRefresh = false;
+    let refresh = () => {};
+    const refreshMissed = () => missedRefresh && refresh();
 
     return {
-        config,
-        state,
         columns: [],
         table: null,
         perPage,
@@ -131,6 +129,12 @@ export default function dataTable(config) {
 
         init() {
             const self = this;
+            refresh = () => {
+                missedRefresh = document.hidden;
+                if (!document.hidden && !this.loading) {
+                    this.load();
+                }
+            };
             this.columns = readColumns(this.$root);
             this.columns.forEach((column) => {
                 const visible = saved.columns?.[column.id] ?? column.visible;
@@ -145,7 +149,6 @@ export default function dataTable(config) {
                     id: column.id,
                     accessorFn: (row) => row[column.id],
                     enableSorting: column.sortable,
-                    enableHiding: column.hideable,
                     enableGlobalFilter: column.searchable,
                     sortFn: "alphanumeric",
                     sortUndefined: "last",
@@ -174,9 +177,6 @@ export default function dataTable(config) {
                     get pagination() {
                         return state.pagination;
                     },
-                    get columnVisibility() {
-                        return state.columnVisibility;
-                    },
                     get globalFilter() {
                         return self.search;
                     },
@@ -189,15 +189,6 @@ export default function dataTable(config) {
                     state.pagination = functionalUpdate(updater, state.pagination);
                     this.changed(false);
                 },
-                onColumnVisibilityChange: (updater) => {
-                    // set only the changed keys, every cell's isVisible() depends on its own key
-                    Object.entries(functionalUpdate(updater, { ...state.columnVisibility })).forEach(([id, visible]) => {
-                        if (state.columnVisibility[id] !== visible) {
-                            state.columnVisibility[id] = visible;
-                        }
-                    });
-                    this.save();
-                },
             });
 
             this.$watch("search", () => this.changed(true));
@@ -208,19 +199,19 @@ export default function dataTable(config) {
             });
 
             if (local) {
-                setData(JSON.parse(this.$root.querySelector("script[data-table-rows]")?.textContent || "[]"));
+                const rows = this.$root.querySelector("script[data-table-rows]");
+                setData(JSON.parse(rows.textContent));
+                rows.remove(); // don't keep the json text next to the parsed rows
             } else {
                 this.load();
-                refreshTimer = setInterval(() => {
-                    if (!this.loading) {
-                        this.load();
-                    }
-                }, REFRESH_INTERVAL);
+                refreshTimer = setInterval(refresh, REFRESH_INTERVAL);
+                document.addEventListener("visibilitychange", refreshMissed);
             }
         },
 
         destroy() {
             clearInterval(refreshTimer);
+            document.removeEventListener("visibilitychange", refreshMissed);
             request?.abort();
         },
 
@@ -271,8 +262,8 @@ export default function dataTable(config) {
         },
 
         toggleColumn(id) {
-            // pass the new value: TanStack memoizes column.getIsVisible() on the visibility object, which is updated in place
-            this.table.getColumn(id).toggleVisibility(!this.isVisible(id));
+            state.columnVisibility[id] = !this.isVisible(id);
+            this.save();
         },
 
         /** Click toggles the column sort, shift+click adds it to the sort (multi sort) */
@@ -333,7 +324,7 @@ export default function dataTable(config) {
 
         requestBody() {
             const body = {
-                ...(config.params ?? {}),
+                ...config.params,
                 filter: state.filter,
                 search: this.search,
                 page: state.pagination.pageIndex + 1,
@@ -363,12 +354,6 @@ export default function dataTable(config) {
             window.open(window.axios.getUri({ url: new URL(config.exportUrl, window.location.href).toString(), params }), "_blank");
         },
 
-        reload() {
-            if (!local) {
-                this.load();
-            }
-        },
-
         load() {
             request?.abort();
             const controller = (request = new AbortController());
@@ -395,7 +380,7 @@ export default function dataTable(config) {
                         // don't leave the previous result on screen as if it matched
                         setData([]);
                         state.total = 0;
-                        this.error = error.response?.data?.message ?? config.lang?.request_failed ?? "Request failed";
+                        this.error = error.response?.data?.message ?? config.lang.request_failed;
                     }
                 })
                 .finally(() => {

@@ -21,35 +21,19 @@ final class DataTablePagesTest extends TestCase
     public static function pages(): array
     {
         return [
-            'devices' => ['/devices', '/ajax/table/device', []],
-            'storage' => ['/health/storage', '/ajax/table/storages', ['view' => 'detail', 'status' => '']],
-            'processor' => ['/health/processor', '/ajax/table/processors', ['view' => 'detail', 'status' => '']],
-            'mempool' => ['/health/mempool', '/ajax/table/mempools', ['view' => 'detail', 'status' => '']],
+            'devices' => ['/devices', '/ajax/table/device', [], 'table.device.export'],
+            'storage' => ['/health/storage', '/ajax/table/storages', ['view' => 'detail', 'status' => ''], 'table.storages.export'],
+            'processor' => ['/health/processor', '/ajax/table/processors', ['view' => 'detail', 'status' => ''], 'table.processors.export'],
+            'mempool' => ['/health/mempool', '/ajax/table/mempools', ['view' => 'detail', 'status' => ''], 'table.mempools.export'],
             'diskio' => ['/health/diskio', '/ajax/table/diskio', ['view' => 'detail']],
             'printer-supply' => ['/health/printer-supply', '/ajax/table/printer-supply', ['view' => 'detail']],
-            'sensors' => ['/health/temperature', '/ajax/table/sensors', ['view' => 'detail', 'class' => 'temperature', 'status' => '']],
+            'sensors' => ['/health/temperature', '/ajax/table/sensors', ['view' => 'detail', 'class' => 'temperature', 'status' => ''], 'table.sensors.export'],
             'wireless' => ['/wireless/clients', '/ajax/table/wireless', ['view' => 'detail', 'class' => 'clients']],
         ];
     }
 
-    /**
-     * Pages with a CSV export button => export route
-     *
-     * @return array<string, string>
-     */
-    private static function exports(): array
-    {
-        return [
-            '/devices' => 'table.device.export',
-            '/health/storage' => 'table.storages.export',
-            '/health/processor' => 'table.processors.export',
-            '/health/mempool' => 'table.mempools.export',
-            '/health/temperature' => 'table.sensors.export',
-        ];
-    }
-
     #[DataProvider('pages')]
-    public function testPageUsesDataTable(string $page, string $endpoint, array $params): void
+    public function testPageUsesDataTable(string $page, string $endpoint, array $params, ?string $export = null): void
     {
         Role::findOrCreate('admin');
         $admin = User::factory()->create(['enabled' => 1])->assignRole('admin');
@@ -58,14 +42,15 @@ final class DataTablePagesTest extends TestCase
         Sensor::factory()->for($device)->create(['sensor_class' => 'temperature']);
         WirelessSensor::factory()->for($device)->create(['sensor_class' => 'clients']);
 
-        $this->actingAs($admin)->get($page)
+        $response = $this->actingAs($admin)->get($page)
             ->assertOk()
             ->assertSee('dataTable(', false)
             ->assertDontSee('bootgrid(', false);
 
-        if ($export = self::exports()[$page] ?? null) {
-            $this->actingAs($admin)->get($page)->assertSee('exportUrl', false)->assertSee(str_replace('/', '\\\\\\/', route($export)), false);
-            $this->actingAs($admin)->get(route($export, [...$params, 'current' => 1, 'rowCount' => 10, 'sort' => ['device_hostname' => 'asc']]))->assertOk();
+        // pages with a CSV export button
+        if ($export) {
+            $response->assertSee(str_replace('/', '\\\\\\/', route($export)), false);
+            $this->actingAs($admin)->get(route($export, [...$params, 'page' => 1, 'per_page' => 10, 'sort' => ['device_hostname' => 'asc']]))->assertOk();
         }
 
         $this->actingAs($admin)->postJson($endpoint, [...$params, 'page' => 1, 'per_page' => 50])

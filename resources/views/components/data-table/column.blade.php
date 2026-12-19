@@ -19,6 +19,7 @@
     sortable/searchable: searchable only applies to local mode, the server decides what it searches
     hideable: listed in the column menu
     visible: initial visibility, the user's choice is remembered per table name
+    width/headerClass: css width and classes for the column header
 --}}
 <template x-if="isVisible(@js($field))"
           data-column="{{ $field }}"
@@ -34,7 +35,7 @@
             {{ $slot }}
         @elseif ($html)
             <span x-html="row[@js($field)]"></span>
-        @elseif (! $attributes->hasAny(['x-html', 'x-text']))
+        @else
             <span x-text="row[@js($field)]"></span>
         @endif
     </td>

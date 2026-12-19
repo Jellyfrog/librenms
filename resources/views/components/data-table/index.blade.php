@@ -33,6 +33,8 @@
     columnToggle: show the column visibility menu
     export: CSV export url (a TableController export route), adds a button to export the page or every result
     panel: wrap the table in an x-panel, set false when the table is already inside one
+    title: heading shown in the toolbar
+    rowKey: row field that identifies a row, id by default
 
     Slots, the current row is "row":
     default  x-data-table.column cells, one per column
@@ -53,18 +55,15 @@
         'lang' => ['request_failed' => __('Request failed')],
         'exportUrl' => $export,
     ];
-    $toolbar = $filterName || $search || $columnToggle || $export || isset($heading);
 @endphp
 <div {{ $attributes }}
      x-data="dataTable(@js($config))"
      @if ($filterName) x-on:filter:apply.window="if ($event.detail.name === @js($filterName) && ! $event.detail.initial) applyFilter($event.detail.filters)" @endif>
     @if ($panel)
-        <x-panel class="tw:mb-0" :title="$title">
-            @if ($toolbar)
-                <x-slot name="heading">
-                    @include('components.data-table.toolbar')
-                </x-slot>
-            @endif
+        <x-panel class="tw:mb-0">
+            <x-slot name="heading">
+                @include('components.data-table.toolbar')
+            </x-slot>
             <x-slot name="table">
                 @include('components.data-table.table')
             </x-slot>
@@ -73,11 +72,9 @@
             </x-slot>
         </x-panel>
     @else
-        @if ($toolbar)
-            <div class="tw:pb-3">
-                @include('components.data-table.toolbar')
-            </div>
-        @endif
+        <div class="tw:pb-3">
+            @include('components.data-table.toolbar')
+        </div>
         @include('components.data-table.table')
         <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:pt-3">
             @include('components.data-table.pagination')

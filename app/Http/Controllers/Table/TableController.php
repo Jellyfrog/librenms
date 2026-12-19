@@ -72,25 +72,22 @@ abstract class TableController extends PaginatedAjaxController
      * x-data-table sends page, per_page and search and gets Laravel paginator json back.
      * Bootgrid sends current, rowCount and searchPhrase and gets bootgrid json back.
      * Map the x-data-table names onto the bootgrid ones, subclasses read those directly.
-     *
-     * @return bool true for an x-data-table request
      */
-    private function mapPaginatorParams(Request $request): bool
+    private function mapPaginatorParams(Request $request): void
     {
         $request->merge(array_filter([
             'current' => $request->input('page'),
             'rowCount' => $request->input('per_page'),
             'searchPhrase' => $request->input('search'),
         ], fn ($value) => $value !== null));
-
-        return $request->has('per_page');
     }
 
     public function __invoke(Request $request): JsonResponse
     {
         $this->validate($request, $this->rules());
 
-        $paginatorRequest = $this->mapPaginatorParams($request);
+        $paginatorRequest = $request->has('per_page'); // x-data-table
+        $this->mapPaginatorParams($request);
 
         /** @var Builder $query */
         $query = $this->baseQuery($request);
@@ -111,12 +108,22 @@ abstract class TableController extends PaginatedAjaxController
     }
 
     /**
-     * Response for x-data-table, Laravel paginator json. Override it alongside formatResponse to reshape the rows.
+     * The rows of a response, override it to reshape them for both response formats.
+     *
+     * @param  LengthAwarePaginator|Countable  $paginator
+     */
+    protected function formatRows($paginator): Collection
+    {
+        return collect($paginator->items())->map($this->formatItem(...))->values();
+    }
+
+    /**
+     * Response for x-data-table, Laravel paginator json.
      */
     protected function formatPaginatorResponse(LengthAwarePaginator $paginator): JsonResponse
     {
         return response()->json([
-            'data' => collect($paginator->items())->map($this->formatItem(...))->values(),
+            'data' => $this->formatRows($paginator),
             'current_page' => $paginator->currentPage(),
             'last_page' => $paginator->lastPage(),
             'per_page' => $paginator->perPage(),
@@ -132,7 +139,7 @@ abstract class TableController extends PaginatedAjaxController
         return response()->json([
             'current' => $paginator->currentPage(),
             'rowCount' => $paginator->count(),
-            'rows' => collect($paginator->items())->map($this->formatItem(...)),
+            'rows' => $this->formatRows($paginator),
             'total' => $paginator->total(),
         ]);
     }
