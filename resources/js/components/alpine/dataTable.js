@@ -231,7 +231,11 @@ export default function dataTable(config) {
          * With stable objects x-for only moves rows and the cells stay untouched.
          */
         get rows() {
-            return this.table.getRowModel().rows.map((row) => rowsById.get(row.id));
+            // collect the ids first: an array returned through the table proxy (rows.map()) would wrap the row objects too
+            const ids = [];
+            this.table.getRowModel().rows.forEach((row) => ids.push(row.id));
+
+            return ids.map((id) => rowsById.get(id));
         },
 
         get empty() {
@@ -267,7 +271,8 @@ export default function dataTable(config) {
         },
 
         toggleColumn(id) {
-            this.table.getColumn(id).toggleVisibility();
+            // pass the new value: TanStack memoizes column.getIsVisible() on the visibility object, which is updated in place
+            this.table.getColumn(id).toggleVisibility(!this.isVisible(id));
         },
 
         /** Click toggles the column sort, shift+click adds it to the sort (multi sort) */
